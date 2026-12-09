@@ -35,7 +35,7 @@ if (window.trustedTypes && window.trustedTypes.createPolicy) {
       // Si es de esta misma web, adelante.
       if (completa.origin === window.location.origin) return completa.href;
       // Si no, se rechaza: la app nunca carga código de otras webs.
-      throw new TypeError('Coches para cerrar: código de otra web bloqueado');
+      throw new TypeError('PERITAR: código de otra web bloqueado');
     },
   });
 }

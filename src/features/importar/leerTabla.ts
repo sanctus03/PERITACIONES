@@ -1,0 +1,539 @@
+// =============================================================================
+// IMPORTAR · LEER HOJAS DE CÁLCULO (XLSX, ODS, CSV) Y CONVERTIRLAS EN DATOS
+// -----------------------------------------------------------------------------
+// Funciones puras, sin pantallas, que también funcionan en las pruebas (node):
+//   - leerXlsx / leerOds: abren el ZIP con fflate y sacan, de cada hoja, sus
+//     filas como textos (con el lector de XML mínimo de xml.ts).
+//   - leerCsv: lee un CSV con ";", "," o tabulador, comillas y saltos de línea.
+//   - interpretarTabla: reconoce la cabecera de la hoja «COCHES PARA CERRAR»
+//     (o de nuestro propio CSV) y crea los talleres y los coches.
+//   - elegirHojaYInterpretar: prueba todas las hojas y se queda con la mejor.
+// No se admite .xls (Excel 97): hay que guardarlo como .xlsx.
+// =============================================================================
+
+// Descompresor de ZIP (los .xlsx y .ods son ZIP).
+import { unzipSync } from 'fflate';
+
+// Cálculos de la app: fechas escritas, matrículas y nombres.
+import { crearId, fechaIso, leerFechaEscrita, limpiarMatricula, normalizar } from '@/datos/calculos';
+// Tipos de datos.
+import type { Coche, Taller } from '@/datos/tipos';
+// Lector de XML.
+import { descendientes, elementos, hijo, leerXml, textoDe, type Nodo } from './xml';
+
+// Una hoja: filas de celdas de texto.
+export type Hoja = string[][];
+
+// Resultado de interpretar una tabla.
+export interface ResultadoImportar {
+  talleres: Taller[]; // Talleres encontrados.
+  coches: Coche[]; // Coches encontrados.
+  avisos: string[]; // Cosas que no se entendieron del todo.
+}
+
+// Máximo de columnas que miramos (la hoja real tiene 8; el resto es relleno).
+const MAX_COLUMNAS = 200;
+// Decodifica los bytes de un texto.
+const DECODIFICADOR = new TextDecoder('utf-8');
+
+// -----------------------------------------------------------------------------
+// Utilidades comunes
+// -----------------------------------------------------------------------------
+
+// Quita los espacios de las celdas y las vacías del final de la fila.
+function limpiarFila(fila: string[]): string[] {
+  // Copia con cada celda recortada.
+  const limpia = fila.map((c) => c.trim());
+  // Quitamos las vacías del final.
+  while (limpia.length > 0 && limpia[limpia.length - 1] === '') limpia.pop();
+  // Fila lista.
+  return limpia;
+}
+
+// Número de columna (0 = A) a partir de una referencia de celda como "AB12".
+function columnaDe(referencia: string): number {
+  // Solo las letras del principio.
+  const letras = /^[A-Za-z]+/.exec(referencia)?.[0].toUpperCase() ?? '';
+  // Sin letras no hay columna.
+  if (!letras) return -1;
+  // Base 26 sin cero: A=1 ... Z=26, AA=27.
+  let numero = 0;
+  for (const letra of letras) numero = numero * 26 + (letra.charCodeAt(0) - 64);
+  // Empezando en 0.
+  return numero - 1;
+}
+
+// Saca un archivo de texto de un ZIP (o undefined si no está).
+function archivoDeZip(archivos: Record<string, Uint8Array>, nombre: string): string | undefined {
+  // El archivo, si existe.
+  const bytes = archivos[nombre];
+  // Lo decodificamos como UTF-8.
+  return bytes ? DECODIFICADOR.decode(bytes) : undefined;
+}
+
+// Abre un ZIP y solo descomprime los archivos que pasan el filtro (así no se gasta memoria en imágenes).
+function abrirZip(bytes: Uint8Array, quiere: (nombre: string) => boolean): Record<string, Uint8Array> {
+  try {
+    // Descomprimimos solo lo que interesa.
+    return unzipSync(bytes, { filter: (archivo) => quiere(archivo.name) });
+  } catch {
+    // No es un ZIP válido.
+    throw new Error('El archivo no se puede abrir. ¿Está dañado? Si es un .xls antiguo, guárdalo como .xlsx.');
+  }
+}
+
+// -----------------------------------------------------------------------------
+// XLSX
+// -----------------------------------------------------------------------------
+
+// Texto de una cadena compartida o en línea: une todos los <t> menos los de la pronunciación (<rPh>).
+function textoRico(nodo: Nodo): string {
+  // Recorremos los hijos.
+  return nodo.h
+    .map((x) => {
+      // Texto suelto: solo cuenta dentro de <t>, así que aquí lo ignoramos.
+      if (typeof x === 'string') return '';
+      // Pronunciación (japonés): fuera.
+      if (x.n === 'rPh' || x.n === 'phoneticPr') return '';
+      // <t>: su texto.
+      if (x.n === 't') return textoDe(x);
+      // <r> (texto con formato), <is>...: seguimos hacia dentro.
+      return textoRico(x);
+    })
+    .join('');
+}
+
+// Lee todas las hojas de un .xlsx: hojas → filas → celdas (texto recortado).
+export function leerXlsx(bytes: Uint8Array): string[][][] {
+  // Solo los archivos que necesitamos.
+  const archivos = abrirZip(bytes, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  // Libro de trabajo: nombres y orden de las hojas.
+  const libro = archivoDeZip(archivos, 'xl/workbook.xml');
+  if (!libro) throw new Error('No parece un archivo .xlsx válido.');
+  // Relaciones: id → archivo de la hoja.
+  const relaciones = new Map<string, string>();
+  const textoRelaciones = archivoDeZip(archivos, 'xl/_rels/workbook.xml.rels');
+  if (textoRelaciones) {
+    // Cada <Relationship Id="rId3" Target="worksheets/sheet1.xml">.
+    for (const r of descendientes(leerXml(textoRelaciones), 'Relationship')) {
+      // Destino sin "/" inicial ni "xl/" (puede ser absoluto o relativo).
+      relaciones.set(r.a.Id, (r.a.Target ?? '').replace(/^\/?(xl\/)?/, ''));
+    }
+  }
+  // Textos compartidos (la mayoría de las celdas de texto apuntan aquí).
+  const compartidos: string[] = [];
+  const textoCompartidos = archivoDeZip(archivos, 'xl/sharedStrings.xml');
+  if (textoCompartidos) for (const si of descendientes(leerXml(textoCompartidos), 'si')) compartidos.push(textoRico(si));
+  // Archivos de cada hoja, en el orden del libro.
+  const hojasLibro = descendientes(leerXml(libro), 'sheet');
+  const hojas: string[][][] = [];
+  // Recorremos las hojas.
+  hojasLibro.forEach((hoja, posicion) => {
+    // Su archivo: por la relación o, si falta, sheet1.xml, sheet2.xml...
+    const destino = relaciones.get(hoja.a['r:id'] ?? '') ?? `worksheets/sheet${posicion + 1}.xml`;
+    // Su contenido.
+    const contenido = archivoDeZip(archivos, `xl/${destino}`);
+    // Sin contenido (hoja de gráfico, por ejemplo): hoja vacía para no descuadrar.
+    if (!contenido) return void hojas.push([]);
+    // Filas de la hoja.
+    const filas: string[][] = [];
+    // Recorremos las filas.
+    for (const fila of descendientes(leerXml(contenido), 'row')) {
+      // Celdas de esta fila.
+      const celdas: string[] = [];
+      // Posición de la siguiente celda sin referencia.
+      let siguiente = 0;
+      for (const c of elementos(fila, 'c')) {
+        // Columna: la de su referencia ("C5" → 2) o la siguiente.
+        const columna = c.a.r ? columnaDe(c.a.r) : siguiente;
+        siguiente = columna + 1;
+        // Columnas lejanas no interesan.
+        if (columna < 0 || columna >= MAX_COLUMNAS) continue;
+        // Tipo de celda y su valor.
+        const tipo = c.a.t ?? 'n';
+        const valor = hijo(c, 'v');
+        let texto = '';
+        // Texto compartido: el valor es la posición en la lista.
+        if (tipo === 's') texto = compartidos[Number(valor ? textoDe(valor) : NaN)] ?? '';
+        // Texto en la propia celda.
+        else if (tipo === 'inlineStr') texto = hijo(c, 'is') ? textoRico(hijo(c, 'is') as Nodo) : '';
+        // Booleano.
+        else if (tipo === 'b') texto = valor && textoDe(valor).trim() === '1' ? 'VERDADERO' : 'FALSO';
+        // Error (#N/A...): vacío.
+        else if (tipo === 'e') texto = '';
+        // Número, fecha (número de serie) o texto de una fórmula: el valor tal cual.
+        else texto = valor ? textoDe(valor) : '';
+        // Colocamos la celda en su columna.
+        while (celdas.length < columna) celdas.push('');
+        celdas[columna] = texto;
+      }
+      // Fila limpia (las filas vacías también se guardan: conservan el orden).
+      filas.push(limpiarFila(celdas));
+    }
+    // Hoja terminada.
+    hojas.push(filas);
+  });
+  // Todas las hojas.
+  return hojas;
+}
+
+// -----------------------------------------------------------------------------
+// ODS (LibreOffice)
+// -----------------------------------------------------------------------------
+
+// Texto de una celda ODS: párrafos (<text:p>) con espacios (<text:s>), tabuladores y saltos.
+function textoCeldaOds(celda: Nodo): string {
+  // Texto de un trozo de párrafo.
+  const trozo = (nodo: Nodo): string =>
+    nodo.h
+      .map((x) => {
+        // Texto suelto.
+        if (typeof x === 'string') return x;
+        // Espacios repetidos.
+        if (x.n === 'text:s') return ' '.repeat(Math.min(Number(x.a['text:c'] ?? 1) || 1, 100));
+        // Tabulador y salto de línea.
+        if (x.n === 'text:tab') return '\t';
+        if (x.n === 'text:line-break') return '\n';
+        // Cualquier otra etiqueta (span, enlace...): su contenido.
+        return trozo(x);
+      })
+      .join('');
+  // Cada párrafo en una línea.
+  return elementos(celda, 'text:p').map(trozo).join('\n');
+}
+
+// Valor de una celda ODS como texto (las fechas, en formato ISO).
+function valorCeldaOds(celda: Nodo): string {
+  // Tipo de valor.
+  const tipo = celda.a['office:value-type'];
+  // Fecha: su valor ISO (sin la hora si es medianoche).
+  if (tipo === 'date' && celda.a['office:date-value']) return celda.a['office:date-value'].replace(/T00:00:00(\.0+)?$/, '');
+  // Números: el valor exacto, no el redondeado que se ve.
+  if ((tipo === 'float' || tipo === 'percentage' || tipo === 'currency') && celda.a['office:value'] !== undefined) return celda.a['office:value'];
+  // Booleano.
+  if (tipo === 'boolean') return celda.a['office:boolean-value'] === 'true' ? 'VERDADERO' : 'FALSO';
+  // Texto (o lo que se vea).
+  return textoCeldaOds(celda);
+}
+
+// Filas de una tabla ODS, entrando en los grupos (<table:table-header-rows>, <table:table-row-group>...).
+function filasOds(tabla: Nodo, salida: Nodo[] = []): Nodo[] {
+  // Recorremos los hijos elemento.
+  for (const x of elementos(tabla)) {
+    // Una fila.
+    if (x.n === 'table:table-row') salida.push(x);
+    // Un grupo de filas: entramos.
+    else if (x.n === 'table:table-header-rows' || x.n === 'table:table-rows' || x.n === 'table:table-row-group') filasOds(x, salida);
+  }
+  // Filas en orden.
+  return salida;
+}
+
+// Lee todas las hojas de un .ods: hojas → filas → celdas (texto recortado).
+export function leerOds(bytes: Uint8Array): string[][][] {
+  // Solo el contenido.
+  const archivos = abrirZip(bytes, (n) => n === 'content.xml');
+  const contenido = archivoDeZip(archivos, 'content.xml');
+  if (!contenido) throw new Error('No parece un archivo .ods válido.');
+  // Hojas: las tablas que cuelgan directamente de la hoja de cálculo.
+  const cuerpo = descendientes(leerXml(contenido), 'office:spreadsheet')[0];
+  const tablas = cuerpo ? elementos(cuerpo, 'table:table') : [];
+  // Cada hoja.
+  return tablas.map((tabla) => {
+    // Filas de la hoja.
+    const filas: string[][] = [];
+    for (const fila of filasOds(tabla)) {
+      // Veces que se repite la fila.
+      const repeticion = Number(fila.a['table:number-rows-repeated'] ?? 1) || 1;
+      // Celdas de la fila (las "cubiertas" son parte de una celda combinada y valen vacío).
+      const celdas: string[] = [];
+      for (const celda of elementos(fila)) {
+        // Solo celdas.
+        if (celda.n !== 'table:table-cell' && celda.n !== 'table:covered-table-cell') continue;
+        // Veces que se repite la celda (límite: no expandimos las miles de celdas vacías del final).
+        const veces = Math.min(Number(celda.a['table:number-columns-repeated'] ?? 1) || 1, MAX_COLUMNAS);
+        // Su texto (las cubiertas, vacío).
+        const texto = celda.n === 'table:table-cell' ? valorCeldaOds(celda) : '';
+        // La añadimos tantas veces como se repite (sin pasar del máximo de columnas).
+        for (let i = 0; i < veces && celdas.length < MAX_COLUMNAS; i++) celdas.push(texto);
+      }
+      // Fila limpia.
+      const limpia = limpiarFila(celdas);
+      // Las filas vacías repetidas (el relleno hasta el final de la hoja) se quedan en una sola;
+      // las que tienen datos se repiten, con un tope.
+      const copias = limpia.length === 0 ? 1 : Math.min(repeticion, 100);
+      for (let i = 0; i < copias; i++) filas.push(limpia);
+    }
+    // Hoja terminada.
+    return filas;
+  });
+}
+
+// -----------------------------------------------------------------------------
+// CSV
+// -----------------------------------------------------------------------------
+
+// Lee un CSV: separa por ";", "," o tabulador (lo detecta), con comillas ("" = una comilla) y saltos dentro de comillas.
+export function leerCsv(texto: string): string[][] {
+  // Quitamos la marca BOM del principio (la pone Excel).
+  const contenido = texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
+  // Detectamos el separador con las primeras líneas (fuera de comillas): el más repetido.
+  const cuentas: Record<string, number> = { ';': 0, ',': 0, '\t': 0 };
+  let enComillas = false;
+  let lineas = 0;
+  for (let i = 0; i < contenido.length && lineas < 5; i++) {
+    // Carácter actual.
+    const c = contenido[i];
+    // Las comillas abren o cierran.
+    if (c === '"') enComillas = !enComillas;
+    // Fin de línea fuera de comillas: contamos la línea.
+    else if (!enComillas && c === '\n') lineas++;
+    // Separador posible fuera de comillas.
+    else if (!enComillas && c in cuentas) cuentas[c]++;
+  }
+  // El separador con más apariciones (con empate gana ";", el de Excel en español).
+  const separador = cuentas[';'] >= cuentas[','] && cuentas[';'] >= cuentas['\t'] ? ';' : cuentas[','] >= cuentas['\t'] ? ',' : '\t';
+  // Filas leídas.
+  const filas: string[][] = [];
+  // Fila y celda en construcción.
+  let fila: string[] = [];
+  let celda = '';
+  // ¿Estamos dentro de comillas?
+  let dentro = false;
+  for (let i = 0; i < contenido.length; i++) {
+    // Carácter actual.
+    const c = contenido[i];
+    // Dentro de comillas.
+    if (dentro) {
+      if (c === '"') {
+        // Dos comillas seguidas: una comilla de verdad.
+        if (contenido[i + 1] === '"') {
+          celda += '"';
+          i++;
+        } else dentro = false; // Si no, se cierran.
+      } else celda += c; // Cualquier otra cosa (incluidos saltos de línea) es texto.
+      continue;
+    }
+    // Comilla: se abre (normalmente al principio de la celda).
+    if (c === '"') dentro = true;
+    // Separador: termina la celda.
+    else if (c === separador) {
+      fila.push(celda);
+      celda = '';
+    }
+    // Fin de línea (\n, \r\n o \r): termina la fila.
+    else if (c === '\n' || c === '\r') {
+      // Con \r\n saltamos el \n.
+      if (c === '\r' && contenido[i + 1] === '\n') i++;
+      fila.push(celda);
+      filas.push(limpiarFila(fila));
+      fila = [];
+      celda = '';
+    }
+    // Cualquier otro carácter es parte de la celda.
+    else celda += c;
+  }
+  // Última fila (si el archivo no acaba en salto de línea).
+  if (celda !== '' || fila.length > 0) {
+    fila.push(celda);
+    filas.push(limpiarFila(fila));
+  }
+  // Filas.
+  return filas;
+}
+
+// -----------------------------------------------------------------------------
+// Interpretar la tabla
+// -----------------------------------------------------------------------------
+
+// Columnas que reconocemos.
+type Columna = 'modelo' | 'matricula' | 'taxi' | 'entrada' | 'cita' | 'estado' | 'observaciones' | 'telefono' | 'taller';
+
+// Reconoce qué columna es una celda de la cabecera (o null).
+function columnaDeCabecera(celda: string): Columna | null {
+  // Texto sin acentos, en mayúsculas.
+  const texto = normalizar(celda);
+  // Orden importante: "TELÉFONO TALLER" es teléfono, no taller; "MATRÍCULA TALLER" sería matrícula.
+  if (texto.includes('MATRICULA')) return 'matricula';
+  if (texto.includes('TELEFONO') || texto.includes('TLF') || texto === 'TEL') return 'telefono';
+  if (texto.includes('MODELO')) return 'modelo';
+  if (texto.includes('TAXI')) return 'taxi';
+  if (texto.includes('ENTRADA')) return 'entrada';
+  if (texto.includes('CITA')) return 'cita';
+  if (texto.includes('ESTADO')) return 'estado';
+  if (texto.includes('OBSERV')) return 'observaciones';
+  if (texto.includes('TALLER')) return 'taller';
+  // Otra cosa.
+  return null;
+}
+
+// Convierte un número de serie de Excel (días desde 1899-12-30) en "AAAA-MM-DD", o '' si no lo parece.
+function fechaDeSerie(texto: string): string {
+  // Solo números (con decimales opcionales).
+  if (!/^\d{5}(\.\d+)?$/.test(texto)) return '';
+  // Número de días.
+  const dias = Number(texto);
+  // Solo los que parecen fechas (de 1954 a 2118).
+  if (dias <= 20000 || dias >= 80000) return '';
+  // Fecha en UTC (así no influye la zona horaria) y la pasamos a texto.
+  const fecha = new Date(Date.UTC(1899, 11, 30) + Math.floor(dias) * 864e5);
+  return fechaIso(new Date(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()));
+}
+
+// Texto de una fecha de cita que viene como fecha (serie de Excel o ISO): "04-12". Si no, el texto tal cual.
+function citaComoTexto(texto: string): string {
+  // Serie de Excel o fecha ISO.
+  const iso = fechaDeSerie(texto) || (/^\d{4}-\d{2}-\d{2}$/.test(texto) ? texto : '');
+  // Si es fecha: día-mes como en la hoja.
+  return iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}` : texto;
+}
+
+// Limpia un texto como lo hace el almacén: espacios simples y mayúsculas.
+function mayusculas(texto: string): string {
+  // Espacios simples y mayúsculas.
+  return texto.trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+// Interpreta las filas de una hoja y crea talleres y coches.
+// Admite la hoja agrupada por taller (fila-banda con el nombre y luego sus coches) y la plana (columna TALLER).
+// "referencia" es la fecha de hoy: sirve para deducir el año de las fechas escritas sin año ("04-12").
+export function interpretarTabla(filas: string[][], referencia: Date): ResultadoImportar {
+  // Resultado.
+  const talleres: Taller[] = [];
+  const coches: Coche[] = [];
+  const avisos: string[] = [];
+  // Buscamos la fila de cabecera: la primera (entre las 30 primeras) con una celda "MATRICULA".
+  const posCabecera = filas.slice(0, 30).findIndex((fila) => fila.some((c) => normalizar(c).includes('MATRICULA')));
+  // Sin cabecera, no hay nada que leer.
+  if (posCabecera < 0) return { talleres, coches, avisos };
+  // Posición de cada columna.
+  const columnas: Partial<Record<Columna, number>> = {};
+  filas[posCabecera].forEach((celda, posicion) => {
+    // Qué columna es.
+    const columna = columnaDeCabecera(celda);
+    // Solo la primera de cada tipo.
+    if (columna && columnas[columna] === undefined) columnas[columna] = posicion;
+  });
+  // Sin columna de modelo escrita, suponemos que es la primera.
+  if (columnas.modelo === undefined) columnas.modelo = 0;
+  // Texto de una columna en una fila.
+  const leer = (fila: string[], columna: Columna): string => {
+    // Posición de la columna.
+    const posicion = columnas[columna];
+    // Vacío si no existe.
+    return posicion === undefined ? '' : (fila[posicion] ?? '').trim();
+  };
+  // ¿Hay columna TALLER? Entonces la hoja es plana.
+  const plana = columnas.taller !== undefined;
+  // Talleres por nombre normalizado.
+  const porNombre = new Map<string, Taller>();
+  // Busca o crea un taller.
+  const taller = (nombre: string, telefono: string): Taller => {
+    // Nombre limpio.
+    const limpio = mayusculas(nombre);
+    // ¿Ya existe?
+    let existente = porNombre.get(normalizar(limpio));
+    if (existente) {
+      // Si no tenía teléfono y ahora hay, lo rellenamos.
+      if (!existente.telefono && telefono) existente.telefono = telefono.trim();
+      return existente;
+    }
+    // Lo creamos.
+    existente = { id: crearId('t'), nombre: limpio, telefono: telefono.trim() };
+    porNombre.set(normalizar(limpio), existente);
+    talleres.push(existente);
+    return existente;
+  };
+  // Taller actual (en la hoja agrupada).
+  let actual: Taller | null = null;
+  // ¿Ya avisamos de coches sin taller?
+  let avisadoSinTaller = false;
+  // Momento de alta.
+  const ahora = new Date().toISOString();
+  // Recorremos las filas siguientes a la cabecera.
+  for (const fila of filas.slice(posCabecera + 1)) {
+    // Campos de la fila.
+    const modelo = leer(fila, 'modelo');
+    const matricula = limpiarMatricula(leer(fila, 'matricula'));
+    const entradaBruta = leer(fila, 'entrada');
+    const nombreTaller = leer(fila, 'taller');
+    const telefono = leer(fila, 'telefono');
+    // Una fila sin modelo, matrícula, fecha ni taller (vacía, o un total suelto) no interesa.
+    if (!modelo && !matricula && !entradaBruta && !nombreTaller) continue;
+    // Títulos y totales ("TOTAL COCHES:", "COCHES PARA CERRAR"): fuera.
+    if (!matricula && /^(TOTAL|COCHES PARA CERRAR)/.test(normalizar(modelo))) continue;
+    // Hoja agrupada: una fila sin matrícula ni fecha ni más datos del coche es la banda de un taller.
+    const sinDatosDeCoche = !matricula && !entradaBruta && !leer(fila, 'taxi') && !leer(fila, 'cita') && !leer(fila, 'estado');
+    if (!plana && modelo && sinDatosDeCoche) {
+      // Pasa a ser el taller actual, con su teléfono.
+      actual = taller(modelo, telefono);
+      continue;
+    }
+    // Un coche necesita al menos modelo o matrícula.
+    if (!modelo && !matricula) continue;
+    // Taller del coche.
+    let propietario: Taller;
+    if (plana) {
+      // Columna TALLER (si la celda está vacía, «SIN TALLER»).
+      propietario = taller(nombreTaller || 'SIN TALLER', telefono);
+    } else {
+      // Sin banda previa, lo apuntamos a «SIN TALLER» y avisamos una vez.
+      if (!actual) {
+        actual = taller('SIN TALLER', '');
+        if (!avisadoSinTaller) avisos.push('Hay coches antes del primer taller: se apuntan en «SIN TALLER».');
+        avisadoSinTaller = true;
+      }
+      propietario = actual;
+    }
+    // Nombre para los avisos.
+    const quien = matricula || modelo;
+    // Fecha de entrada: número de serie de Excel, o fecha escrita.
+    const serie = fechaDeSerie(entradaBruta);
+    const entrada = serie || leerFechaEscrita(entradaBruta, referencia);
+    // Si no se entiende, vacía y avisamos.
+    if (entrada === null) avisos.push(`Fecha no entendida en ${quien}: «${entradaBruta}»`);
+    // Creamos el coche con las mismas mayúsculas que usa el almacén.
+    coches.push({
+      id: crearId('c'),
+      tallerId: propietario.id,
+      modelo: mayusculas(modelo),
+      matricula,
+      taxiDiaLibre: mayusculas(leer(fila, 'taxi')),
+      fechaEntrada: entrada ?? '',
+      fechaCita: mayusculas(citaComoTexto(leer(fila, 'cita'))),
+      estado: mayusculas(leer(fila, 'estado')),
+      observaciones: leer(fila, 'observaciones'),
+      creado: ahora,
+    });
+  }
+  // Resultado.
+  return { talleres, coches, avisos };
+}
+
+// Prueba todas las hojas y se queda con la que da más coches (con empate, más talleres y, luego, la primera).
+export function elegirHojaYInterpretar(hojas: string[][][], referencia: Date): ResultadoImportar {
+  // Mejor resultado hasta ahora.
+  let mejor: ResultadoImportar = { talleres: [], coches: [], avisos: [] };
+  // Probamos cada hoja.
+  for (const hoja of hojas) {
+    // Resultado de esta hoja.
+    const resultado = interpretarTabla(hoja, referencia);
+    // Mejor si tiene más coches, o los mismos y más talleres.
+    if (resultado.coches.length > mejor.coches.length || (resultado.coches.length === mejor.coches.length && resultado.talleres.length > mejor.talleres.length)) mejor = resultado;
+  }
+  // Si no se encontró nada, lo decimos.
+  if (mejor.coches.length === 0 && mejor.talleres.length === 0) mejor.avisos.push('No se encontró una tabla con la columna MATRICULA.');
+  // Mejor hoja.
+  return mejor;
+}
+
+// Decodifica un CSV en bytes: UTF-8 y, si no lo es, Windows-1252 (el «CSV» de Excel en español).
+export function decodificarTexto(bytes: Uint8Array): string {
+  try {
+    // UTF-8 estricto.
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // Codificación antigua de Windows.
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}

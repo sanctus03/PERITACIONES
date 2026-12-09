@@ -241,6 +241,52 @@ export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: s
     .sort(compararPorEntrada);
 }
 
+// -----------------------------------------------------------------------------
+// Totales y filtro por aviso (las fichas de arriba de la pantalla)
+// -----------------------------------------------------------------------------
+
+// Filtro que se activa tocando una ficha de totales: solo "+1 semana" o solo "+1 mes".
+export type FiltroAviso = 'semana' | 'mes' | null;
+
+// Totales que se ven arriba. Se calculan siempre a partir de los coches: nunca se escriben a mano.
+export interface Totales {
+  coches: number; // Todos los coches.
+  semana: number; // Con aviso de 1 semana (aún sin llegar al mes).
+  mes: number; // Con aviso de 1 mes.
+  sinFecha: number; // Sin fecha de entrada.
+  talleres: number; // Talleres que tienen al menos un coche.
+}
+
+// Cuenta los totales de una lista de coches.
+export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Totales {
+  // Contadores.
+  let semana = 0;
+  let mes = 0;
+  let sinFecha = 0;
+  // Talleres distintos con coches.
+  const conCoches = new Set<string>();
+  // Recorremos los coches.
+  for (const coche of coches) {
+    // Su aviso.
+    const aviso = avisoCoche(coche, referencia);
+    if (aviso === 'semana') semana += 1;
+    else if (aviso === 'mes') mes += 1;
+    else if (aviso === 'sin-fecha') sinFecha += 1;
+    // Su taller.
+    if (coche.tallerId) conCoches.add(coche.tallerId);
+  }
+  // Resultado.
+  return { coches: coches.length, semana, mes, sinFecha, talleres: conCoches.size };
+}
+
+// Deja solo los coches con el aviso pedido (sin filtro, devuelve todos).
+export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia: Date = hoy()): Coche[] {
+  // Sin filtro, todo.
+  if (!filtro) return coches;
+  // Solo los que tienen ese aviso.
+  return coches.filter((coche) => avisoCoche(coche, referencia) === filtro);
+}
+
 // Busca otro coche con la misma matrícula (para avisar de repetidos al apuntar).
 export function buscarMatriculaRepetida(coches: Coche[], matricula: string, idPropio: string | null): Coche | undefined {
   // Matrícula limpia.

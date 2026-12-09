@@ -29,3 +29,15 @@ export async function elegirArchivo(): Promise<string | null> {
   // No hay archivo elegido.
   return null;
 }
+
+// Archivo elegido: su nombre y su contenido en bytes.
+export interface ArchivoBinario {
+  nombre: string; // Nombre del archivo.
+  bytes: Uint8Array; // Contenido.
+}
+
+// En la app nativa no hay selector de archivos (devuelve siempre null).
+export async function elegirArchivoBinario(_accept: string): Promise<ArchivoBinario | null> {
+  // No hay archivo elegido.
+  return null;
+}

@@ -2,7 +2,9 @@
 import {
   agruparPorTaller,
   avisoCoche,
+  calcularTotales,
   diasDesdeEntrada,
+  filtrarPorAviso,
   leerFechaEscrita,
   limpiarMatricula,
   normalizar,
@@ -88,5 +90,40 @@ describe('ordenarPorFecha', () => {
   it('pone los más antiguos primero y los sin fecha al final', () => {
     const lista = [coche('1', 'a', { fechaEntrada: '2026-12-05' }), coche('2', 'a'), coche('3', 'a', { fechaEntrada: '2026-11-01' })];
     expect(ordenarPorFecha(lista, talleres, '').map((c) => c.id)).toEqual(['3', '1', '2']);
+  });
+});
+
+// Coches de prueba con un aviso de cada tipo (referencia: 9-12-2026).
+const VARIOS: Coche[] = [
+  coche('a', 't1', { fechaEntrada: '2026-12-08' }), // Sin aviso.
+  coche('b', 't1', { fechaEntrada: '2026-12-01' }), // 8 días: semana.
+  coche('c', 't2', { fechaEntrada: '2026-11-05' }), // Más de un mes.
+  coche('d', 't2', { fechaEntrada: '2026-12-02' }), // 7 días: semana.
+  coche('e', 't3', { fechaEntrada: '' }), // Sin fecha.
+];
+
+describe('calcularTotales', () => {
+  it('cuenta coches, avisos y talleres con coches', () => {
+    expect(calcularTotales(VARIOS, REF)).toEqual({ coches: 5, semana: 2, mes: 1, sinFecha: 1, talleres: 3 });
+  });
+  it('sin coches todo es cero', () => {
+    expect(calcularTotales([], REF)).toEqual({ coches: 0, semana: 0, mes: 0, sinFecha: 0, talleres: 0 });
+  });
+});
+
+describe('filtrarPorAviso', () => {
+  it('sin filtro devuelve todos', () => {
+    expect(filtrarPorAviso(VARIOS, null, REF)).toHaveLength(5);
+  });
+  it('semana deja solo los de 1 semana', () => {
+    expect(filtrarPorAviso(VARIOS, 'semana', REF).map((c) => c.id)).toEqual(['b', 'd']);
+  });
+  it('mes deja solo los de 1 mes', () => {
+    expect(filtrarPorAviso(VARIOS, 'mes', REF).map((c) => c.id)).toEqual(['c']);
+  });
+  it('se combina con la búsqueda', () => {
+    const talleres: Taller[] = [{ id: 't1', nombre: 'TALLER UNO', telefono: '' }, { id: 't2', nombre: 'TALLER DOS', telefono: '' }];
+    const filtrados = filtrarPorAviso(VARIOS, 'semana', REF);
+    expect(ordenarPorFecha(filtrados, talleres, 'DOS').map((c) => c.id)).toEqual(['d']);
   });
 });

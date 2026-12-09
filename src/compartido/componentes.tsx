@@ -8,7 +8,8 @@
 //   - Ventana: ventana que se abre encima de la lista (formularios).
 // =============================================================================
 
-import { forwardRef, type ComponentRef, type ReactNode } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { forwardRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 
 // Tema.
@@ -23,11 +24,13 @@ interface PropsBoton {
   tipo?: 'primario' | 'secundario' | 'peligro'; // Aspecto.
   pequeno?: boolean; // Versión compacta (para las bandas de taller).
   etiqueta?: string; // Texto para lectores de pantalla (si el visible no basta).
+  icono?: ComponentProps<typeof Ionicons>['name']; // Icono a la izquierda del texto (opcional).
+  soloIcono?: boolean; // Solo el icono, sin texto visible (el texto sigue sirviendo para lectores de pantalla).
   estilo?: ViewStyle; // Estilo extra.
 }
 
 // Botón con tres aspectos.
-export function Boton({ texto, onPress, tipo = 'secundario', pequeno, etiqueta, estilo }: PropsBoton) {
+export function Boton({ texto, onPress, tipo = 'secundario', pequeno, etiqueta, icono, soloIcono, estilo }: PropsBoton) {
   // Colores.
   const { colores } = useTema();
   // Fondo y texto según el tipo.
@@ -39,9 +42,17 @@ export function Boton({ texto, onPress, tipo = 'secundario', pequeno, etiqueta, 
       accessibilityRole="button"
       accessibilityLabel={etiqueta ?? texto}
       onPress={onPress}
-      style={({ pressed }) => [estilos.boton, pequeno && estilos.botonPequeno, { backgroundColor: fondo, opacity: pressed ? 0.7 : 1 }, estilo]}
+      hitSlop={pequeno ? 4 : 0}
+      style={({ pressed }) => [
+        estilos.boton,
+        pequeno && estilos.botonPequeno,
+        soloIcono && estilos.botonIcono,
+        { backgroundColor: fondo, opacity: pressed ? 0.7 : 1 },
+        estilo,
+      ]}
     >
-      <Text style={[estilos.textoBoton, pequeno && estilos.textoBotonPequeno, { color }]}>{texto}</Text>
+      {icono ? <Ionicons name={icono} size={pequeno ? 16 : 20} color={color} /> : null}
+      {soloIcono ? null : <Text style={[estilos.textoBoton, pequeno && estilos.textoBotonPequeno, { color }]}>{texto}</Text>}
     </Pressable>
   );
 }
@@ -139,8 +150,9 @@ export function Ventana({ visible, titulo, onCerrar, children, pie }: PropsVenta
 
 // Estilos.
 const estilos = StyleSheet.create({
-  boton: { minHeight: 44, paddingHorizontal: ESPACIO.l, borderRadius: RADIO.s, alignItems: 'center', justifyContent: 'center' },
-  botonPequeno: { minHeight: 34, paddingHorizontal: ESPACIO.m },
+  boton: { minHeight: 44, paddingHorizontal: ESPACIO.l, borderRadius: RADIO.s, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  botonIcono: { width: 44, paddingHorizontal: 0 },
+  botonPequeno: { minHeight: 36, paddingHorizontal: ESPACIO.m },
   textoBoton: { fontSize: 16, fontWeight: '600' },
   textoBotonPequeno: { fontSize: 14 },
   campo: { gap: ESPACIO.xs, flexGrow: 1, flexBasis: 200 },

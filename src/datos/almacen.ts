@@ -33,6 +33,14 @@ export const NOMBRE_ALMACEN = 'coches-para-cerrar-datos';
 // Datos de un coche nuevo o editado (sin id ni fecha de alta: los pone el almacén).
 export type DatosCoche = Omit<Coche, 'id' | 'creado'>;
 
+// Qué ha pasado al importar datos.
+export interface ResultadoImportacion {
+  talleresNuevos: number; // Talleres que no estaban y se han creado.
+  telefonosRellenados: number; // Talleres que ya estaban y no tenían teléfono: se les ha puesto el del archivo.
+  cochesAnadidos: number; // Coches apuntados.
+  cochesOmitidos: number; // Coches que ya estaban en ese taller (misma matrícula) y no se repiten.
+}
+
 // Todo lo que ofrece el almacén.
 interface Almacen extends Datos {
   // Crea o cambia un taller. Devuelve su id. Lanza un error si ya hay otro con el mismo nombre.
@@ -49,6 +57,8 @@ interface Almacen extends Datos {
   restaurarCoche: (coche: Coche) => void;
   // Sustituye todos los datos (al recuperar una copia).
   reemplazarTodo: (datos: Datos) => void;
+  // Importa datos de un archivo: 'añadir' los suma a los actuales; 'sustituir' reemplaza todo. Devuelve los totales.
+  importar: (datos: Datos, modo: 'añadir' | 'sustituir') => ResultadoImportacion;
 }
 
 // Limpia los datos de un taller (mayúsculas en el nombre, espacios sobrantes fuera).
@@ -144,6 +154,79 @@ export const useAlmacen = create<Almacen>()(
       restaurarCoche: (coche) => set((estado) => ({ coches: [...estado.coches.filter((c) => c.id !== coche.id), coche] })),
 
       reemplazarTodo: (datos) => set({ talleres: datos.talleres, coches: datos.coches }),
+
+      importar: (datos, modo) => {
+        // Sustituir: todo lo importado pasa a ser lo único que hay.
+        if (modo === 'sustituir') {
+          set({ talleres: datos.talleres, coches: datos.coches });
+          return { talleresNuevos: datos.talleres.length, telefonosRellenados: 0, cochesAnadidos: datos.coches.length, cochesOmitidos: 0 };
+        }
+        // Añadir: partimos de los datos actuales.
+        const talleres = get().talleres.map((t) => ({ ...t }));
+        const coches = [...get().coches];
+        // Taller actual por nombre normalizado (para casar «Brasinca» con «BRASÍNCA»).
+        const porNombre = new Map(talleres.map((t) => [normalizar(t.nombre), t]));
+        // Id del archivo → id definitivo.
+        const idsTaller = new Map<string, string>();
+        // Contadores.
+        let talleresNuevos = 0;
+        let telefonosRellenados = 0;
+        let cochesAnadidos = 0;
+        let cochesOmitidos = 0;
+        // Talleres del archivo.
+        for (const importado of datos.talleres) {
+          // Datos limpios.
+          const limpio = limpiarTaller(importado);
+          // Sin nombre no hay taller.
+          if (!limpio.nombre) continue;
+          // ¿Ya existe?
+          const existente = porNombre.get(normalizar(limpio.nombre));
+          if (existente) {
+            // Sin teléfono y el archivo trae uno: lo rellenamos.
+            if (!existente.telefono && limpio.telefono) {
+              existente.telefono = limpio.telefono;
+              telefonosRellenados++;
+            }
+            idsTaller.set(importado.id, existente.id);
+          } else {
+            // Nuevo (con id nuevo, por si el del archivo coincidiera con otro).
+            const nuevo: Taller = { id: crearId('t'), ...limpio };
+            talleres.push(nuevo);
+            porNombre.set(normalizar(nuevo.nombre), nuevo);
+            idsTaller.set(importado.id, nuevo.id);
+            talleresNuevos++;
+          }
+        }
+        // Matrículas ya apuntadas en cada taller.
+        const vistas = new Set(coches.filter((c) => c.matricula).map((c) => `${c.tallerId}|${c.matricula}`));
+        // Coches del archivo.
+        for (const importado of datos.coches) {
+          // Taller definitivo (sin taller conocido, se omite).
+          const tallerId = idsTaller.get(importado.tallerId);
+          if (!tallerId) {
+            cochesOmitidos++;
+            continue;
+          }
+          // Datos limpios.
+          const limpio = limpiarCoche({ ...importado, tallerId });
+          // Sin modelo ni matrícula, no vale.
+          if (!limpio.modelo && !limpio.matricula) continue;
+          // Misma matrícula en el mismo taller: no se repite.
+          const clave = `${tallerId}|${limpio.matricula}`;
+          if (limpio.matricula && vistas.has(clave)) {
+            cochesOmitidos++;
+            continue;
+          }
+          // Lo añadimos.
+          if (limpio.matricula) vistas.add(clave);
+          coches.push({ id: crearId('c'), creado: importado.creado || new Date().toISOString(), ...limpio });
+          cochesAnadidos++;
+        }
+        // Guardamos.
+        set({ talleres, coches });
+        // Totales.
+        return { talleresNuevos, telefonosRellenados, cochesAnadidos, cochesOmitidos };
+      },
     }),
     {
       // Nombre del almacenamiento. NO CAMBIAR.

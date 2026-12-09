@@ -44,12 +44,12 @@ export function leerCopia(contenido: string): Datos {
     bruto = JSON.parse(contenido);
   } catch {
     // No es JSON.
-    throw new Error('El archivo elegido no es una copia de Coches para cerrar.');
+    throw new Error('El archivo elegido no es una copia de PERITAR.');
   }
   // Comprobamos la marca.
   const objeto = bruto as Record<string, unknown>;
   if (!objeto || objeto.app !== MARCA_COPIA || !Array.isArray(objeto.talleres) || !Array.isArray(objeto.coches)) {
-    throw new Error('El archivo elegido no es una copia de Coches para cerrar.');
+    throw new Error('El archivo elegido no es una copia de PERITAR.');
   }
   // Talleres válidos (con id y nombre), sin ids repetidos.
   const talleres: Taller[] = [];

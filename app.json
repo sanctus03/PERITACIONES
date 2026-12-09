@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "Coches para cerrar",
+    "name": "PERITAR",
     "slug": "coches-para-cerrar",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "cochesparacerrar",
     "userInterfaceStyle": "automatic",
     "web": {
       "output": "single",
       "lang": "es",
-      "name": "Coches para cerrar",
-      "shortName": "Coches para cerrar",
-      "description": "Coches pendientes de cerrar, agrupados por taller.",
+      "name": "PERITAR",
+      "shortName": "PERITAR",
+      "description": "Coches pendientes de cerrar, por taller.",
       "themeColor": "#1667C9",
       "backgroundColor": "#F2F2F7",
       "favicon": "./assets/favicon.png"
