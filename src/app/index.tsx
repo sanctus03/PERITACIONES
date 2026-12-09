@@ -106,7 +106,7 @@ export default function Pantalla() {
   // Buscador y vista.
   const [busqueda, setBusqueda] = useState('');
   const [vista, setVista] = useState<Vista>('taller');
-  const [verVacios, setVerVacios] = useState(false);
+  const [ocultarVacios, setOcultarVacios] = useState(false);
   // Filtro por aviso (se activa tocando "+1 semana" o "+1 mes").
   const [filtro, setFiltro] = useState<FiltroAviso>(null);
   // Ventanas abiertas.
@@ -131,16 +131,16 @@ export default function Pantalla() {
         // Sin nada guardado.
         if (!texto) return;
         // Leemos los valores.
-        const p = JSON.parse(texto) as { vista?: Vista; verVacios?: boolean };
+        const p = JSON.parse(texto) as { vista?: Vista; ocultarVacios?: boolean };
         if (p.vista === 'taller' || p.vista === 'fecha') setVista(p.vista);
-        if (typeof p.verVacios === 'boolean') setVerVacios(p.verVacios);
+        if (typeof p.ocultarVacios === 'boolean') setOcultarVacios(p.ocultarVacios);
       })
       .catch(() => {});
   }, []);
 
   // Guarda las preferencias (sin esperar y sin preocuparse si falla).
-  const guardarPreferencias = (nuevaVista: Vista, nuevosVacios: boolean) => {
-    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: nuevaVista, verVacios: nuevosVacios })).catch(() => {});
+  const guardarPreferencias = (nuevaVista: Vista, nuevoOcultar: boolean) => {
+    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: nuevaVista, ocultarVacios: nuevoOcultar })).catch(() => {});
   };
 
   // El aviso "Deshacer" desaparece solo a los 8 segundos.
@@ -345,7 +345,7 @@ export default function Pantalla() {
                   accessibilityState={{ selected: vista === opcion }}
                   onPress={() => {
                     setVista(opcion);
-                    guardarPreferencias(opcion, verVacios);
+                    guardarPreferencias(opcion, ocultarVacios);
                   }}
                   style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
                 >
@@ -357,11 +357,11 @@ export default function Pantalla() {
             </View>
             {vista === 'taller' ? (
               <Chip
-                texto="Talleres sin coches"
-                activo={verVacios}
+                texto="Ocultar talleres sin coches"
+                activo={ocultarVacios}
                 onPress={() => {
-                  setVerVacios(!verVacios);
-                  guardarPreferencias(vista, !verVacios);
+                  setOcultarVacios(!ocultarVacios);
+                  guardarPreferencias(vista, !ocultarVacios);
                 }}
               />
             ) : null}
@@ -384,7 +384,7 @@ export default function Pantalla() {
           ) : vista === 'taller' ? (
             <VistaPorTaller
               {...propiedades}
-              mostrarVacios={verVacios && !filtro}
+              mostrarVacios={!ocultarVacios && !filtro}
               onEditarTaller={(id) => {
                 setIdTaller(id);
                 setTallerAbierto(true);
