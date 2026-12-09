@@ -19,6 +19,7 @@ export interface Taller {
 export interface Coche {
   id: string; // Identificador único.
   tallerId: string; // Taller donde está el coche.
+  siniestros: string[]; // Números de siniestro tal como se escribieron (varios si el coche tiene más de uno), sin repetidos.
   modelo: string; // Marca y modelo (por ejemplo "PEUGEOT 508").
   matricula: string; // Matrícula sin espacios ni guiones (por ejemplo "7318HRM").
   taxiDiaLibre: string; // Día libre del taxi ("LUNES"...), o vacío si no es taxi.

@@ -109,6 +109,6 @@ describe('listado de encargos en PDF', () => {
     expect(r.talleres.map((t) => `${t.nombre}|${t.telefono}`)).toEqual(['TALLER UNO|913552475 / 626526599', 'TALLER DOS|935603279']);
     expect(r.coches.map((c) => c.matricula)).toEqual(['1111AAA', '2222BBB']);
     expect(r.cerrados).toBe(1);
-    expect(r.coches[0]).toMatchObject({ fechaEntrada: '2026-11-27', observaciones: 'Siniestro: 900001' });
+    expect(r.coches[0]).toMatchObject({ fechaEntrada: '2026-11-27', siniestros: ['900001'], observaciones: '' });
   });
 });

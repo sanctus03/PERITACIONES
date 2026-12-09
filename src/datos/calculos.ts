@@ -38,6 +38,55 @@ export function limpiarMatricula(texto: string): string {
 }
 
 // -----------------------------------------------------------------------------
+// Números de siniestro
+// -----------------------------------------------------------------------------
+
+// Convierte lo escrito en el formulario en la lista de siniestros: se separan por comas, punto y coma,
+// espacios, "/" o saltos de línea; se guardan tal como se escribieron, sin repetidos y en el mismo orden.
+export function leerSiniestros(texto: string): string[] {
+  // Partimos por cualquier separador y quitamos los trozos vacíos.
+  const trozos = texto.split(/[\s,;/]+/).filter(Boolean);
+  // Sin repetidos (manteniendo el orden).
+  return [...new Set(trozos)];
+}
+
+// Une varias listas de siniestros en una, sin repetidos y en orden.
+export function unirSiniestros(...listas: string[][]): string[] {
+  // Aplanamos y quitamos los repetidos.
+  return [...new Set(listas.flat())];
+}
+
+// Muestra los siniestros en una línea para el formulario: "26030316, 26032758".
+export function textoSiniestros(siniestros: string[]): string {
+  // Separados por coma y espacio.
+  return siniestros.join(', ');
+}
+
+// Las versiones antiguas guardaban los siniestros dentro de las observaciones («Siniestros: 1, 2, 3»).
+// Esta función los saca de ahí: devuelve los números y las observaciones sin ese fragmento (ni su separador).
+export function extraerSiniestrosDeObservaciones(observaciones: string): { siniestros: string[]; observaciones: string } {
+  // Números encontrados.
+  const siniestros: string[] = [];
+  // Quitamos cada fragmento «Siniestro: …» / «Siniestros: …» (llega hasta el siguiente « · » o el fin de línea).
+  let resto = observaciones.replace(/Siniestros?:[ \t]*([^·\n]*)/gi, (_, numeros: string) => {
+    siniestros.push(...leerSiniestros(numeros));
+    return '';
+  });
+  // Si no había ninguno, no tocamos nada.
+  if (siniestros.length === 0 && resto === observaciones) return { siniestros: [], observaciones };
+  // Limpiamos los separadores que han quedado sueltos y las líneas en blanco.
+  resto = resto
+    .replace(/(?:[ \t]*·[ \t]*){2,}/g, ' · ')
+    .replace(/[ \t]*·[ \t]*$/gm, '')
+    .replace(/^[ \t]*·[ \t]*/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+  // Resultado.
+  return { siniestros: unirSiniestros(siniestros), observaciones: resto };
+}
+
+// -----------------------------------------------------------------------------
 // Fechas (siempre en hora local, nunca en UTC)
 // -----------------------------------------------------------------------------
 
@@ -137,6 +186,16 @@ export function textoDias(dias: number | null): string {
   return `hace ${dias} días`;
 }
 
+// Días exactos desde la entrada para la columna «Aviso»: "12 días", "1 día", "hoy" o "Sin fecha".
+export function textoDiasExactos(dias: number | null): string {
+  // Sin fecha de entrada.
+  if (dias === null) return 'Sin fecha';
+  // Hoy (o una fecha futura por error).
+  if (dias <= 0) return 'hoy';
+  // Un día o varios.
+  return dias === 1 ? '1 día' : `${dias} días`;
+}
+
 // Aviso de la hoja para un coche (las columnas "AVISO TRAS SEMANA" y "AVISO TRAS UN MES").
 export type Aviso = 'sin-fecha' | 'mes' | 'semana' | null;
 
@@ -168,7 +227,7 @@ export const TEXTO_AVISO: Record<Exclude<Aviso, null>, string> = {
 // Buscar y ordenar
 // -----------------------------------------------------------------------------
 
-// ¿El coche coincide con lo buscado? Busca en todo: modelo, matrícula, taller, cita, estado, observaciones...
+// ¿El coche coincide con lo buscado? Busca en todo: siniestros, modelo, matrícula, taller, cita, estado, observaciones...
 export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda: string): boolean {
   // Lo buscado, normalizado y sin espacios.
   const buscado = normalizar(busqueda).replace(/\s/g, '');
@@ -176,7 +235,7 @@ export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda
   if (!buscado) return true;
   // Todo el texto del coche junto, sin espacios.
   const texto = normalizar(
-    [coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, taller?.telefono].join(' '),
+    [...(coche.siniestros ?? []), coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, taller?.telefono].join(' '),
   ).replace(/\s/g, '');
   // Coincide si contiene lo buscado.
   return texto.includes(buscado);
