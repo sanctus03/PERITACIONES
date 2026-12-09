@@ -15,7 +15,7 @@
 import { unzipSync } from 'fflate';
 
 // Cálculos de la app: fechas escritas, matrículas y nombres.
-import { crearId, fechaIso, leerFechaEscrita, limpiarMatricula, normalizar } from '@/datos/calculos';
+import { crearId, fechaIso, leerFechaEscrita, leerSiniestros, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
 // Tipos de datos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Lector de XML.
@@ -437,7 +437,7 @@ function mayusculas(texto: string): string {
 interface Agrupado {
   coche: Coche; // El coche creado.
   observaciones: string; // Observaciones de la hoja (antes de añadir las referencias).
-  siniestros: string[]; // Siniestros de sus encargos.
+  siniestros: string[]; // Siniestros de sus encargos (pasan al campo «siniestros» del coche).
   encargos: string[]; // Números de encargo (solo si el encargo no trae siniestro).
 }
 
@@ -462,7 +462,8 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     if (columna && columnas[columna] === undefined) columnas[columna] = posicion;
   });
   // ¿Es el listado de encargos de una aseguradora (con columna de siniestro o de encargo)?
-  const listado = columnas.siniestro !== undefined || columnas.encargo !== undefined;
+  // (Una hoja con columna «Nº SINIESTRO» y también MODELO, como el CSV que exporta la app, no es un listado: solo se leen sus siniestros.)
+  const listado = columnas.encargo !== undefined || (columnas.siniestro !== undefined && columnas.modelo === undefined);
   // Sin columna de modelo escrita, suponemos que es la primera (salvo en el listado de encargos, que no tiene modelo).
   if (columnas.modelo === undefined && !listado) columnas.modelo = 0;
   // Texto de una columna en una fila.
@@ -552,7 +553,7 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     // Si no se entiende, vacía y avisamos.
     if (entrada === null) avisos.push(`Fecha no entendida en ${quien}: «${entradaBruta}»`);
     // Referencias del encargo (siniestro y, si no hay, número de encargo).
-    const siniestro = leer(fila, 'siniestro');
+    const siniestros = leerSiniestros(leer(fila, 'siniestro'));
     // (En el PDF el número de encargo trae comas de millares: 190,758,179.)
     const encargo = leer(fila, 'encargo').replace(/^(\d{1,3}(,\d{3})+)$/, (n) => n.replace(/,/g, ''));
     // Listado de encargos: varios encargos del mismo coche en el mismo taller son un solo coche.
@@ -563,14 +564,15 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
       // Se queda la fecha de entrada más antigua.
       if (entrada && (!previo.coche.fechaEntrada || entrada < previo.coche.fechaEntrada)) previo.coche.fechaEntrada = entrada;
       // Y se apuntan sus referencias.
-      if (siniestro && !previo.siniestros.includes(siniestro)) previo.siniestros.push(siniestro);
-      if (!siniestro && encargo && !previo.encargos.includes(encargo)) previo.encargos.push(encargo);
+      previo.siniestros = unirSiniestros(previo.siniestros, siniestros);
+      if (siniestros.length === 0 && encargo && !previo.encargos.includes(encargo)) previo.encargos.push(encargo);
       continue;
     }
     // Creamos el coche con las mismas mayúsculas que usa el almacén.
     const coche: Coche = {
       id: crearId('c'),
       tallerId: propietario.id,
+      siniestros,
       modelo: mayusculas(modelo),
       matricula,
       taxiDiaLibre: mayusculas(leer(fila, 'taxi')),
@@ -582,21 +584,21 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     };
     coches.push(coche);
     if (listado) {
-      const agrupado = { coche, observaciones: coche.observaciones, siniestros: siniestro ? [siniestro] : [], encargos: !siniestro && encargo ? [encargo] : [] };
+      const agrupado = { coche, observaciones: coche.observaciones, siniestros, encargos: siniestros.length === 0 && encargo ? [encargo] : [] };
       listaAgrupados.push(agrupado);
       if (matricula) agrupadosPorClave.set(clave, agrupado);
     }
   }
-  // Listado de encargos: las referencias pasan a las observaciones («Siniestros: 1, 2, 3»).
+  // Listado de encargos: los siniestros van a su campo y, si el encargo no trae siniestro, su número de encargo a las observaciones.
   for (const g of listaAgrupados) {
+    g.coche.siniestros = g.siniestros;
     const partes = [g.observaciones];
-    if (g.siniestros.length > 0) partes.push(`${g.siniestros.length > 1 ? 'Siniestros' : 'Siniestro'}: ${g.siniestros.join(', ')}`);
     if (g.encargos.length > 0) partes.push(`${g.encargos.length > 1 ? 'Encargos' : 'Encargo'}: ${g.encargos.join(', ')}`);
     g.coche.observaciones = partes.filter(Boolean).join(' · ');
   }
   // Avisos del listado.
   if (cerrados > 0) avisos.push(`${cerrados} ${cerrados === 1 ? 'encargo ya cerrado (con fecha de cierre) no se importa' : 'encargos ya cerrados (con fecha de cierre) no se importan'}.`);
-  if (agrupados > 0) avisos.push(`${agrupados} ${agrupados === 1 ? 'encargo era del mismo coche y taller que otro' : 'encargos eran del mismo coche y taller que otros'}: se juntan y sus siniestros van en observaciones.`);
+  if (agrupados > 0) avisos.push(`${agrupados} ${agrupados === 1 ? 'encargo era del mismo coche y taller que otro' : 'encargos eran del mismo coche y taller que otros'}: se juntan y se apuntan todos sus siniestros.`);
   // Resultado.
   return listado ? { talleres, coches, avisos, agrupados, cerrados } : { talleres, coches, avisos };
 }

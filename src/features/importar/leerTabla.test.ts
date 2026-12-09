@@ -185,9 +185,9 @@ describe('interpretarTabla · listado de encargos', () => {
   it('limpia el nombre del taller (sin dirección, (ig) ni forma legal)', () => {
     expect(r.talleres.map((t) => t.nombre)).toEqual(['TALLER UNO LA VILLA', 'DOS MOTOR', 'CUATRO ZONA NORTE', 'SEIS AUTOS']);
   });
-  it('junta los encargos del mismo coche, con la fecha más antigua y los siniestros en observaciones', () => {
-    expect(r.coches[0]).toMatchObject({ fechaEntrada: '2026-11-24', observaciones: 'Siniestros: 900001, 900003, 900002' });
-    expect(r.coches[1].observaciones).toBe('Siniestro: 900005');
+  it('junta los encargos del mismo coche, con la fecha más antigua y todos sus siniestros en el campo siniestros', () => {
+    expect(r.coches[0]).toMatchObject({ fechaEntrada: '2026-11-24', siniestros: ['900001', '900003', '900002'], observaciones: '' });
+    expect(r.coches[1]).toMatchObject({ siniestros: ['900005'], observaciones: '' });
     expect(r.agrupados).toBe(2);
   });
   it('omite los encargos con fecha de cierre y lo avisa', () => {
@@ -222,6 +222,14 @@ describe('columnas del listado', () => {
     );
     expect(r.coches[0]).toMatchObject({ matricula: '1AAA', estado: 'PENDIENTE' });
     expect(r.talleres[0].telefono).toBe('911111111');
+  });
+  it('una hoja plana con columna «Nº SINIESTRO» (como el CSV de la app) lee varios números separados por « / »', () => {
+    const r = interpretarTabla(
+      [['Nº SINIESTRO', 'TALLER', 'MODELO', 'MATRÍCULA'], ['26030316 / 26032758', 'Uno', 'Seat Ibiza', '1-AAA'], ['', 'Uno', 'Ford Ka', '2-BBB']],
+      REF,
+    );
+    expect(r.coches.map((c) => c.siniestros)).toEqual([['26030316', '26032758'], []]);
+    expect(r.coches[0].modelo).toBe('SEAT IBIZA');
   });
   it('sin columna de matrícula u objeto, dice qué falta', () => {
     expect(elegirHojaYInterpretar([[['Tipo', 'Siniestro']]], REF).avisos[0]).toBe('No encuentro la columna de matrícula (MATRÍCULA u OBJETO)');

@@ -1,7 +1,7 @@
 // =============================================================================
 // FORMULARIO DE COCHE (NUEVO O EDITAR)
 // -----------------------------------------------------------------------------
-// Todas las columnas de la hoja: taller, modelo, matrícula, taxi día libre,
+// Todas las columnas de la hoja: nº de siniestro (varios, separados por comas), taller, modelo, matrícula, taxi día libre,
 // fecha de entrada, fecha de cita, estado tras semana y observaciones.
 // Pensado para ir rápido:
 //   - El taller se elige escribiendo unas letras de su nombre; si no existe,
@@ -18,7 +18,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Almacén y cálculos.
 import { useAlmacen } from '@/datos/almacen';
-import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaEscrita, normalizar, textoDias } from '@/datos/calculos';
+import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoSiniestros } from '@/datos/calculos';
 import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
@@ -59,6 +59,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const [buscaTaller, setBuscaTaller] = useState('');
   const [nuevoTaller, setNuevoTaller] = useState(false);
   const [telefonoNuevo, setTelefonoNuevo] = useState('');
+  const [siniestros, setSiniestros] = useState('');
   const [modelo, setModelo] = useState('');
   const [matricula, setMatricula] = useState('');
   const [fecha, setFecha] = useState('');
@@ -82,6 +83,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setBuscaTaller('');
     setNuevoTaller(false);
     setTelefonoNuevo('');
+    setSiniestros(textoSiniestros(coche?.siniestros ?? []));
     setModelo(coche?.modelo ?? '');
     setMatricula(coche?.matricula ?? '');
     setFecha(coche ? fechaCorta(coche.fechaEntrada) : diaRelativo(0));
@@ -134,7 +136,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       if (!idTaller) return setError('Elige el taller.');
       // Guardamos el coche.
       guardarCoche(
-        { tallerId: idTaller, modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones },
+        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones },
         id ?? undefined,
       );
       // Si se creó el taller pero falló algo después, al menos queda elegido.
@@ -171,6 +173,16 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
         </>
       }
     >
+      {/* ---------- Nº de siniestro (varios: separados por comas, espacios, "/" o líneas) ---------- */}
+      <Campo
+        etiqueta="Nº siniestro"
+        value={siniestros}
+        onChangeText={setSiniestros}
+        autoCorrect={false}
+        placeholder="26030316, 26032758"
+        ayuda="Si el coche tiene varios, sepáralos con comas, espacios o «/»."
+      />
+
       {/* ---------- Taller ---------- */}
       {taller ? (
         <View style={estilos.bloque}>

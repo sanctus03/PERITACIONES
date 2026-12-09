@@ -5,11 +5,16 @@ import {
   calcularTotales,
   diasDesdeEntrada,
   emparejarTaller,
+  extraerSiniestrosDeObservaciones,
   filtrarPorAviso,
   leerFechaEscrita,
+  leerSiniestros,
   limpiarMatricula,
   normalizar,
   ordenarPorFecha,
+  textoDiasExactos,
+  unirSiniestros,
+  cocheCoincide,
   palabrasDeTaller,
 } from './calculos';
 import type { Coche, Taller } from './tipos';
@@ -19,7 +24,7 @@ const REF = new Date(2026, 11, 9);
 
 // Crea un coche de prueba.
 function coche(id: string, tallerId: string, extra: Partial<Coche> = {}): Coche {
-  return { id, tallerId, modelo: 'SEAT IBIZA', matricula: '1111AAA', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '', ...extra };
+  return { id, tallerId, siniestros: [], modelo: 'SEAT IBIZA', matricula: '1111AAA', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '', ...extra };
 }
 
 const talleres: Taller[] = [
@@ -168,5 +173,37 @@ describe('palabrasDeTaller y emparejarTaller', () => {
     expect(emparejarTaller('Sanyus Motor', dos)).toBeUndefined();
     // Con una palabra más en común, gana ese.
     expect(emparejarTaller('Sanyus Motor Norte', dos)).toBe('a');
+  });
+});
+
+describe('siniestros', () => {
+  it('leerSiniestros separa por comas, espacios, "/" y líneas, sin repetidos y en orden', () => {
+    expect(leerSiniestros('26030316, 26032758')).toEqual(['26030316', '26032758']);
+    expect(leerSiniestros(' 1 /2;3\n4  ,  1 ')).toEqual(['1', '2', '3', '4']);
+    expect(leerSiniestros('  ')).toEqual([]);
+  });
+  it('unirSiniestros suma listas sin repetir', () => {
+    expect(unirSiniestros(['1', '2'], ['2', '3'])).toEqual(['1', '2', '3']);
+  });
+  it('extraerSiniestrosDeObservaciones saca el fragmento del importador y su separador', () => {
+    expect(extraerSiniestrosDeObservaciones('Siniestros: 1, 2, 3')).toEqual({ siniestros: ['1', '2', '3'], observaciones: '' });
+    expect(extraerSiniestrosDeObservaciones('nota · Siniestro: 9')).toEqual({ siniestros: ['9'], observaciones: 'nota' });
+    expect(extraerSiniestrosDeObservaciones('nota · Siniestros: 1, 2 · Encargo: 7')).toEqual({ siniestros: ['1', '2'], observaciones: 'nota · Encargo: 7' });
+    expect(extraerSiniestrosDeObservaciones('Siniestro: 5 · nota')).toEqual({ siniestros: ['5'], observaciones: 'nota' });
+    expect(extraerSiniestrosDeObservaciones('primera\nSiniestros: 1, 2\nsegunda')).toEqual({ siniestros: ['1', '2'], observaciones: 'primera\nsegunda' });
+  });
+  it('extraerSiniestrosDeObservaciones no toca las observaciones sin siniestros', () => {
+    expect(extraerSiniestrosDeObservaciones('  llamar el lunes · ok ')).toEqual({ siniestros: [], observaciones: '  llamar el lunes · ok ' });
+  });
+  it('el buscador encuentra por número de siniestro', () => {
+    const c = coche('1', 'a', { siniestros: ['26030316', '26032758'] });
+    expect(cocheCoincide(c, undefined, '26032758')).toBe(true);
+    expect(cocheCoincide(c, undefined, '999')).toBe(false);
+  });
+  it('textoDiasExactos', () => {
+    expect(textoDiasExactos(null)).toBe('Sin fecha');
+    expect(textoDiasExactos(0)).toBe('hoy');
+    expect(textoDiasExactos(1)).toBe('1 día');
+    expect(textoDiasExactos(12)).toBe('12 días');
   });
 });

@@ -129,7 +129,7 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
           </Text>
           {leido.agrupados ? (
             <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
-              {leido.agrupados} siniestros agrupados en coches que ya tenían otro (sus números van en observaciones).
+              {leido.agrupados} siniestros agrupados en coches que ya tenían otro (se apuntan todos sus números de siniestro).
             </Text>
           ) : null}
           {leido.cerrados ? <Text style={[estilos.texto, { color: colores.textoSecundario }]}>{leido.cerrados} encargos cerrados omitidos.</Text> : null}

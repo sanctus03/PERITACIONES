@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.3.0 · Columna de siniestro y columna Aviso
+
+*9 de diciembre de 2026*
+
+- **Número de siniestro**: cada coche tiene ahora su propio campo «Nº siniestro», con varios números si hace falta (se escriben separados por comas, espacios o «/»). Sale **a la izquierda del todo** en las dos vistas, un número por línea; en el móvil, en la primera línea de la ficha. El buscador también los encuentra.
+- **Por taller**: columnas Nº siniestro, Modelo, Matrícula, Entrada, Fecha cita, Observaciones, Taxi día libre y Estado tras semana.
+- **Por fecha**: la columna «Estado tras semana» pasa a llamarse **Aviso** y muestra los días exactos desde la entrada («12 días», «1 día», «hoy»), en naranja desde 7 días y en rojo desde 1 mes; debajo, el aviso y, en pequeño, el estado si lo había.
+- **Importar**: los siniestros del listado de encargos (.xls y PDF) y de cualquier hoja con columna «SINIESTRO» van a su campo y ya no a observaciones. Al añadir a datos existentes, los siniestros del mismo coche se suman.
+- **Tus datos se actualizan solos**: los números que la versión anterior dejó en observaciones («Siniestros: …») pasan al campo nuevo. Las copias de seguridad antiguas se siguen pudiendo recuperar, y el CSV exportado empieza por la columna «Nº SINIESTRO».
+
+---
+
 ## 1.2.0 · Importar el listado de encargos (.xls y PDF)
 
 *9 de diciembre de 2026*

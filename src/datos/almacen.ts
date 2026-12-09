@@ -23,7 +23,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 // Utilidades.
-import { emparejarTaller, crearId, limpiarMatricula, normalizar } from './calculos';
+import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
 // Tipos.
 import type { Coche, Datos, Taller } from './tipos';
 
@@ -73,6 +73,8 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
   // Mayúsculas como en la hoja; las observaciones se dejan como se escriban.
   return {
     tallerId: datos.tallerId,
+    // Siniestros tal como se escribieron: sin espacios a los lados, sin vacíos ni repetidos.
+    siniestros: unirSiniestros((datos.siniestros ?? []).map((s) => s.trim()).filter(Boolean)),
     modelo: datos.modelo.trim().replace(/\s+/g, ' ').toUpperCase(),
     matricula: limpiarMatricula(datos.matricula),
     taxiDiaLibre: datos.taxiDiaLibre.trim().toUpperCase(),
@@ -81,6 +83,27 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
     estado: datos.estado.trim().toUpperCase(),
     observaciones: datos.observaciones.trim(),
   };
+}
+
+// Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 1 → 2: aparece el campo «siniestros». Cada coche empieza con la lista vacía y, si en sus
+// observaciones estaba el fragmento «Siniestros: a, b, c» que ponía el importador, esos números pasan
+// al campo y el fragmento se quita de las observaciones.
+export function migrarAlmacen(guardado: unknown, version: number): Datos {
+  // Lo guardado, tal cual (puede venir vacío o raro: nunca debe romper la apertura de la app).
+  const estado = (guardado ?? {}) as Partial<Datos>;
+  const talleres = Array.isArray(estado.talleres) ? estado.talleres : [];
+  const lista = Array.isArray(estado.coches) ? estado.coches : [];
+  // Coches de versiones anteriores a la 2.
+  const coches = lista.map((coche): Coche => {
+    // Ya tiene el campo (datos de la versión 2 o posterior): se deja como está.
+    if (version >= 2 && Array.isArray(coche.siniestros)) return coche;
+    // Sacamos los siniestros de las observaciones.
+    const extraido = extraerSiniestrosDeObservaciones(typeof coche.observaciones === 'string' ? coche.observaciones : '');
+    return { ...coche, siniestros: extraido.siniestros, observaciones: extraido.observaciones };
+  });
+  // Datos migrados.
+  return { talleres, coches };
 }
 
 // Crea el almacén (exportado para las pruebas, que crean uno limpio cada vez).
@@ -229,6 +252,8 @@ export const useAlmacen = create<Almacen>()(
             const completado = { ...actual };
             if (!actual.fechaEntrada && limpio.fechaEntrada) completado.fechaEntrada = limpio.fechaEntrada;
             if (!actual.observaciones.trim() && limpio.observaciones) completado.observaciones = limpio.observaciones;
+            // Los siniestros se suman a los que ya tenía (sin repetir).
+            completado.siniestros = unirSiniestros(actual.siniestros ?? [], limpio.siniestros);
             coches[posicion] = completado;
             cochesOmitidos++;
             continue;
@@ -249,8 +274,10 @@ export const useAlmacen = create<Almacen>()(
       name: NOMBRE_ALMACEN,
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
-      // Versión del formato de los datos (para futuras migraciones).
-      version: 1,
+      // Versión del formato de los datos: 2 = con el campo «siniestros» (ver migrarAlmacen).
+      version: 2,
+      // Al abrir datos guardados con una versión anterior, se migran.
+      migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.
       partialize: (estado) => ({ talleres: estado.talleres, coches: estado.coches }),
     },

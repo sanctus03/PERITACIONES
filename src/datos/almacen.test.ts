@@ -1,5 +1,5 @@
 // Pruebas del almacén de datos (con el AsyncStorage falso de jest.setup.js).
-import { useAlmacen } from './almacen';
+import { migrarAlmacen, useAlmacen } from './almacen';
 
 // Cada prueba empieza con el almacén vacío.
 beforeEach(() => {
@@ -7,7 +7,7 @@ beforeEach(() => {
 });
 
 // Datos mínimos de un coche.
-const base = { modelo: 'seat ibiza', matricula: '1234 bcd', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '' };
+const base = { siniestros: [] as string[], modelo: 'seat ibiza', matricula: '1234 bcd', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '' };
 
 describe('talleres', () => {
   it('no permite dos talleres con el mismo nombre', () => {
@@ -60,10 +60,10 @@ describe('importar', () => {
       { id: 'x2', nombre: 'Autolex', telefono: '' },
     ],
     coches: [
-      { id: 'y1', tallerId: 'x1', modelo: 'Seat Ibiza', matricula: '1234 BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
-      { id: 'y2', tallerId: 'x1', modelo: 'Ford Ka', matricula: '5555XYZ', taxiDiaLibre: '', fechaEntrada: '2026-12-04', fechaCita: '', estado: '', observaciones: '', creado: '' },
-      { id: 'y3', tallerId: 'x2', modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
-      { id: 'y4', tallerId: 'x1', modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y1', tallerId: 'x1', siniestros: [], modelo: 'Seat Ibiza', matricula: '1234 BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y2', tallerId: 'x1', siniestros: [], modelo: 'Ford Ka', matricula: '5555XYZ', taxiDiaLibre: '', fechaEntrada: '2026-12-04', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y3', tallerId: 'x2', siniestros: [], modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y4', tallerId: 'x1', siniestros: [], modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
     ],
   };
   it('añadir: casa talleres por nombre, rellena teléfono vacío y omite matrículas repetidas en el mismo taller', () => {
@@ -88,11 +88,11 @@ describe('importar', () => {
   });
   it('añadir: une talleres de nombre parecido y completa fecha y observaciones del coche que ya estaba', () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'Monte Rally (Pepe)', telefono: '' });
-    useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '4499LLN' });
+    useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '4499LLN', siniestros: [' 1 ', '2', '1'] });
     const r = useAlmacen.getState().importar(
       {
         talleres: [{ id: 'z1', nombre: 'Talleres Monte Rally', telefono: '611' }],
-        coches: [{ ...base, id: 'z2', tallerId: 'z1', matricula: '4499-LLN', fechaEntrada: '2026-11-10', observaciones: 'Siniestros: 1, 2', creado: '' }],
+        coches: [{ ...base, id: 'z2', tallerId: 'z1', matricula: '4499-LLN', fechaEntrada: '2026-11-10', siniestros: ['2', '3'], observaciones: 'nota', creado: '' }],
       },
       'añadir',
     );
@@ -100,7 +100,7 @@ describe('importar', () => {
     const { talleres, coches } = useAlmacen.getState();
     expect(talleres).toHaveLength(1);
     expect(coches).toHaveLength(1);
-    expect(coches[0]).toMatchObject({ fechaEntrada: '2026-11-10', observaciones: 'Siniestros: 1, 2' });
+    expect(coches[0]).toMatchObject({ fechaEntrada: '2026-11-10', observaciones: 'nota', siniestros: ['1', '2', '3'] });
   });
   it('sustituir: deja solo lo importado', () => {
     useAlmacen.getState().guardarTaller({ nombre: 'Viejo', telefono: '' });
@@ -108,5 +108,39 @@ describe('importar', () => {
     expect(r).toEqual({ talleresNuevos: 2, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: 4, cochesOmitidos: 0 });
     expect(useAlmacen.getState().talleres.map((x) => x.id)).toEqual(['x1', 'x2']);
     expect(useAlmacen.getState().coches).toHaveLength(4);
+  });
+});
+
+describe('siniestros en el almacén', () => {
+  it('guardarCoche limpia la lista (sin espacios, vacíos ni repetidos)', () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'A', telefono: '' });
+    const id = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, siniestros: [' 26030316 ', '', '26030316', '26032758'] });
+    expect(useAlmacen.getState().coches.find((c) => c.id === id)?.siniestros).toEqual(['26030316', '26032758']);
+  });
+});
+
+describe('migración del almacén (versión 1 → 2)', () => {
+  const viejo = (observaciones: string) => ({
+    talleres: [{ id: 't', nombre: 'A', telefono: '' }],
+    coches: [{ id: 'c', tallerId: 't', modelo: 'X', matricula: '1', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones, creado: '' }],
+  });
+  it('mueve «Siniestros: a, b» de las observaciones al campo', () => {
+    const r = migrarAlmacen(viejo('revisar · Siniestros: 900001, 900002'), 1);
+    expect(r.coches[0].siniestros).toEqual(['900001', '900002']);
+    expect(r.coches[0].observaciones).toBe('revisar');
+  });
+  it('deja las observaciones tal cual si no hay siniestros, con la lista vacía', () => {
+    const r = migrarAlmacen(viejo('llamar el lunes'), 1);
+    expect(r.coches[0].siniestros).toEqual([]);
+    expect(r.coches[0].observaciones).toBe('llamar el lunes');
+    expect(r.talleres).toHaveLength(1);
+  });
+  it('no repite la migración con datos que ya son de la versión 2', () => {
+    const datos = viejo('Siniestro: 5');
+    const nuevo = { ...datos, coches: [{ ...datos.coches[0], siniestros: ['1'] }] };
+    expect(migrarAlmacen(nuevo, 2).coches[0]).toMatchObject({ siniestros: ['1'], observaciones: 'Siniestro: 5' });
+  });
+  it('no se rompe con datos vacíos', () => {
+    expect(migrarAlmacen(undefined, 1)).toEqual({ talleres: [], coches: [] });
   });
 });

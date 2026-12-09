@@ -8,7 +8,7 @@
 // =============================================================================
 
 // Cálculos de texto y fechas.
-import { compararPorEntrada, compararTexto, leerFechaIso, limpiarMatricula } from './calculos';
+import { compararPorEntrada, compararTexto, extraerSiniestrosDeObservaciones, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
 // Tipos de datos.
 import type { Coche, Datos, Taller } from './tipos';
 
@@ -33,6 +33,14 @@ export function nombreCopia(fechaIsoHoy: string): string {
 function texto(valor: unknown, maximo = 2000): string {
   // Solo aceptamos textos; lo demás queda vacío.
   return typeof valor === 'string' ? valor.slice(0, maximo) : '';
+}
+
+// Lee la lista de siniestros de una copia: solo textos, sin vacíos ni repetidos, como mucho 50 de 40 caracteres.
+function listaSiniestros(valor: unknown): string[] {
+  // Si no es una lista (copias antiguas), vacía.
+  if (!Array.isArray(valor)) return [];
+  // Textos recortados.
+  return unirSiniestros(valor.map((s) => texto(s, 40).trim()).filter(Boolean)).slice(0, 50);
 }
 
 // Lee y comprueba una copia. Lanza un error con un mensaje claro si no es válida.
@@ -75,18 +83,28 @@ export function leerCopia(contenido: string): Datos {
     if (!id || idsCoche.has(id) || !idsTaller.has(tallerId)) continue;
     // Fecha de entrada: solo si es una fecha real.
     const fechaEntrada = leerFechaIso(texto(c.fechaEntrada, 10)) ? texto(c.fechaEntrada, 10) : '';
+    // Observaciones y siniestros. Las copias antiguas no tenían el campo: sus siniestros venían
+    // dentro de las observaciones («Siniestros: 1, 2») y se sacan de ahí.
+    let observaciones = texto(c.observaciones);
+    let siniestros = listaSiniestros(c.siniestros);
+    if (!Array.isArray(c.siniestros)) {
+      const extraido = extraerSiniestrosDeObservaciones(observaciones);
+      observaciones = extraido.observaciones;
+      siniestros = listaSiniestros(extraido.siniestros);
+    }
     // Lo guardamos.
     idsCoche.add(id);
     coches.push({
       id,
       tallerId,
+      siniestros,
       modelo: texto(c.modelo, 200),
       matricula: limpiarMatricula(texto(c.matricula, 30)),
       taxiDiaLibre: texto(c.taxiDiaLibre, 20),
       fechaEntrada,
       fechaCita: texto(c.fechaCita, 200),
       estado: texto(c.estado, 500),
-      observaciones: texto(c.observaciones),
+      observaciones,
       creado: texto(c.creado, 40),
     });
   }
@@ -104,8 +122,8 @@ function celda(valor: string): string {
 export function crearCsv(datos: Datos): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
-  // Cabecera, con las columnas de la hoja.
-  const filas = [['TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES']];
+  // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES']];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
   // Una fila por coche.
@@ -115,7 +133,7 @@ export function crearCsv(datos: Datos): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
