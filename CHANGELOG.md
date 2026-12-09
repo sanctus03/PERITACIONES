@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.4.0 · Borrar datos y botón de taller
+
+*9 de diciembre de 2026*
+
+- **Borrar todos los datos** (ventana Datos): vacía talleres y coches de este dispositivo. Pide pulsar dos veces, avisa de cuántos se borrarán y recomienda guardar antes una copia de seguridad.
+- **Borrar solo los coches**: deja los talleres y sus teléfonos.
+- **Borrar un taller con coches**: en «Editar taller», si tiene coches, ahora se ofrece «Borrar taller y sus N coches» (dos pulsaciones).
+- **Deshacer**: tras cualquier borrado sale la barra «Deshacer» (15 segundos al borrar datos desde la ventana Datos) y devuelve todo tal como estaba, sin duplicar nada.
+- **Botón «+ Taller»** en la pantalla principal (atajo T), junto a «+ Coche»; en el móvil sale en la cabecera junto a «Datos». «+ Taller nuevo» sigue también en la ventana Datos.
+
+---
+
 ## 1.3.0 · Columna de siniestro y columna Aviso
 
 *9 de diciembre de 2026*

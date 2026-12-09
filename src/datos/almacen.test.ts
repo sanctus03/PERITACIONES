@@ -44,6 +44,54 @@ describe('coches', () => {
   });
 });
 
+describe('borrar datos', () => {
+  // Dos talleres, uno con dos coches.
+  const preparar = () => {
+    const s = useAlmacen.getState();
+    const a = s.guardarTaller({ nombre: 'A', telefono: '111' });
+    const b = s.guardarTaller({ nombre: 'B', telefono: '222' });
+    useAlmacen.getState().guardarCoche({ ...base, tallerId: a });
+    useAlmacen.getState().guardarCoche({ ...base, matricula: '5555 XYZ', tallerId: a });
+    useAlmacen.getState().guardarCoche({ ...base, matricula: '9999 AAA', tallerId: b });
+    return { a, b };
+  };
+  it('borrarTodo vacía y devuelve la foto; restaurarDatos la repone', () => {
+    preparar();
+    const foto = useAlmacen.getState().borrarTodo();
+    expect(foto.talleres).toHaveLength(2);
+    expect(foto.coches).toHaveLength(3);
+    expect(useAlmacen.getState().talleres).toHaveLength(0);
+    expect(useAlmacen.getState().coches).toHaveLength(0);
+    useAlmacen.getState().restaurarDatos(foto);
+    expect(useAlmacen.getState().talleres).toEqual(foto.talleres);
+    expect(useAlmacen.getState().coches).toEqual(foto.coches);
+  });
+  it('borrarCoches deja talleres y teléfonos', () => {
+    preparar();
+    const borrados = useAlmacen.getState().borrarCoches();
+    expect(borrados).toHaveLength(3);
+    expect(useAlmacen.getState().coches).toHaveLength(0);
+    expect(useAlmacen.getState().talleres.map((t) => t.telefono)).toEqual(['111', '222']);
+  });
+  it('borrarTallerConCoches quita el taller y sus coches, y deshacer no duplica', () => {
+    const { a } = preparar();
+    const { taller, coches } = useAlmacen.getState().borrarTallerConCoches(a);
+    expect(taller.id).toBe(a);
+    expect(coches).toHaveLength(2);
+    expect(useAlmacen.getState().talleres).toHaveLength(1);
+    expect(useAlmacen.getState().coches).toHaveLength(1);
+    // Mientras tanto se vuelve a poner uno de los coches.
+    useAlmacen.getState().restaurarCoche(coches[0]);
+    useAlmacen.getState().restaurarTaller(taller);
+    coches.forEach((c) => useAlmacen.getState().restaurarCoche(c));
+    expect(useAlmacen.getState().talleres).toHaveLength(2);
+    expect(useAlmacen.getState().coches).toHaveLength(3);
+  });
+  it('borrarTallerConCoches falla si el taller no existe', () => {
+    expect(() => useAlmacen.getState().borrarTallerConCoches('nada')).toThrow('El taller ya no existe.');
+  });
+});
+
 describe('reemplazarTodo', () => {
   it('sustituye todos los datos', () => {
     useAlmacen.getState().guardarTaller({ nombre: 'A', telefono: '' });

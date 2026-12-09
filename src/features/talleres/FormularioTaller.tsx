@@ -2,8 +2,8 @@
 // FORMULARIO DE TALLER (NUEVO O EDITAR)
 // -----------------------------------------------------------------------------
 // Nombre y teléfono del taller. Al editar, también se puede borrar el taller
-// (solo si no tiene coches, para no perder ninguno). Borrar pide pulsar dos
-// veces y luego se puede deshacer.
+// (si tiene coches, se ofrece borrarlo junto con ellos). Borrar pide pulsar
+// dos veces y luego se puede deshacer.
 // =============================================================================
 
 // Estado y efectos.
@@ -12,7 +12,7 @@ import { Text } from 'react-native';
 
 // Almacén.
 import { useAlmacen } from '@/datos/almacen';
-import type { Taller } from '@/datos/tipos';
+import type { Coche, Taller } from '@/datos/tipos';
 // Componentes comunes y tema.
 import { Boton, Campo, Ventana } from '@/compartido/componentes';
 import { useTema } from '@/compartido/tema';
@@ -23,10 +23,11 @@ interface Props {
   id: string | null; // Taller que se edita (null = nuevo).
   onCerrar: () => void; // Al cerrar.
   onBorrado: (taller: Taller) => void; // Tras borrar (para ofrecer "Deshacer").
+  onBorradoConCoches: (taller: Taller, coches: Coche[]) => void; // Tras borrar el taller y sus coches.
 }
 
 // Formulario de taller.
-export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
+export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoConCoches }: Props) {
   // Colores.
   const { colores } = useTema();
   // Acciones y datos del almacén.
@@ -34,6 +35,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
   const coches = useAlmacen((s) => s.coches);
   const guardarTaller = useAlmacen((s) => s.guardarTaller);
   const borrarTaller = useAlmacen((s) => s.borrarTaller);
+  const borrarTallerConCoches = useAlmacen((s) => s.borrarTallerConCoches);
   // Campos.
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
@@ -41,6 +43,8 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
   const [error, setError] = useState('');
   // ¿Se ha pulsado "Borrar" una vez?
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  // ¿Se ha pulsado "Borrar taller y sus coches" una vez?
+  const [confirmarTodo, setConfirmarTodo] = useState(false);
 
   // Al abrir, rellenamos los campos.
   useEffect(() => {
@@ -54,6 +58,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
     setTelefono(taller?.telefono ?? '');
     setError('');
     setConfirmarBorrar(false);
+    setConfirmarTodo(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir o cambiar de taller.
   }, [visible, id]);
 
@@ -89,6 +94,21 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
     }
   };
 
+  // Borrar el taller con todos sus coches (dos pulsaciones).
+  const borrarConCoches = () => {
+    // Primera pulsación: pedimos confirmación.
+    if (!confirmarTodo) return setConfirmarTodo(true);
+    try {
+      // Borramos y avisamos.
+      const { taller, coches: borrados } = borrarTallerConCoches(id!);
+      onCerrar();
+      onBorradoConCoches(taller, borrados);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setConfirmarTodo(false);
+    }
+  };
+
   // Dibujo.
   return (
     <Ventana
@@ -97,8 +117,16 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado }: Props) {
       onCerrar={onCerrar}
       pie={
         <>
-          {id ? (
+          {id && numCoches === 0 ? (
             <Boton tipo="peligro" texto={confirmarBorrar ? '¿Seguro? Pulsa otra vez' : 'Borrar taller'} onPress={borrar} estilo={{ marginRight: 'auto' }} />
+          ) : null}
+          {id && numCoches > 0 ? (
+            <Boton
+              tipo="peligro"
+              texto={confirmarTodo ? '¿Seguro? Pulsa otra vez' : `Borrar taller y sus ${numCoches} ${numCoches === 1 ? 'coche' : 'coches'}`}
+              onPress={borrarConCoches}
+              estilo={{ marginRight: 'auto' }}
+            />
           ) : null}
           <Boton texto="Cancelar" onPress={onCerrar} />
           <Boton tipo="primario" texto="Guardar" onPress={guardar} />

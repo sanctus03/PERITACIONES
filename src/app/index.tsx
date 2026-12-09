@@ -6,7 +6,7 @@
 // que se desplaza. Tocar "+1 semana" o "+1 mes" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
-// En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo.
+// En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
 // =============================================================================
 
 // Almacenamiento de preferencias.
@@ -43,6 +43,7 @@ type Vista = 'taller' | 'fecha';
 interface Deshacer {
   texto: string; // Qué pasó.
   accion: () => void; // Cómo se deshace.
+  ms?: number; // Cuánto dura el aviso (por defecto MS_DESHACER).
 }
 
 // Ficha de totales: número grande y nombre debajo. Con onPress es un filtro (se marca al activarlo).
@@ -147,7 +148,7 @@ export default function Pantalla() {
     // Sin aviso, nada.
     if (!deshacer) return;
     // Temporizador.
-    const temporizador = setTimeout(() => setDeshacer(null), MS_DESHACER);
+    const temporizador = setTimeout(() => setDeshacer(null), deshacer.ms ?? MS_DESHACER);
     // Si cambia el aviso, lo cancelamos.
     return () => clearTimeout(temporizador);
   }, [deshacer]);
@@ -164,6 +165,12 @@ export default function Pantalla() {
     setIdCoche(null);
     setTallerInicial(tallerId);
     setCocheAbierto(true);
+  }, []);
+
+  // Abre un taller nuevo.
+  const nuevoTaller = useCallback(() => {
+    setIdTaller(null);
+    setTallerAbierto(true);
   }, []);
 
   // Atajos de teclado (solo web).
@@ -188,16 +195,32 @@ export default function Pantalla() {
         e.preventDefault();
         nuevoCoche();
       }
+      // "t" abre un taller nuevo.
+      if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        nuevoTaller();
+      }
     };
     // Escuchamos.
     document.addEventListener('keydown', alPulsar);
     // Dejamos de escuchar al salir.
     return () => document.removeEventListener('keydown', alPulsar);
-  }, [hayVentana, nuevoCoche]);
+  }, [hayVentana, nuevoCoche, nuevoTaller]);
 
   // Tras cerrar un coche.
   const alCerrarCoche = (coche: Coche) =>
     setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado`.trim(), accion: () => restaurarCoche(coche) });
+  // Tras borrar un taller y sus coches (deshacer los repone sin duplicar: restaurar filtra por id).
+  const alBorrarTallerConCoches = (taller: Taller, cochesTaller: Coche[]) =>
+    setDeshacer({
+      texto: `Taller ${taller.nombre} y ${cochesTaller.length} ${cochesTaller.length === 1 ? 'coche borrados' : 'coches borrados'}`,
+      accion: () => {
+        restaurarTaller(taller);
+        cochesTaller.forEach(restaurarCoche);
+      },
+    });
+  // Tras borrar datos desde la ventana Datos (15 s para poder deshacer).
+  const alBorrarDatos = (texto: string, accion: () => void) => setDeshacer({ texto, accion, ms: 15000 });
   // Tras borrar un taller.
   const alBorrarTaller = (taller: Taller) => setDeshacer({ texto: `Taller ${taller.nombre} borrado`, accion: () => restaurarTaller(taller) });
 
@@ -241,6 +264,7 @@ export default function Pantalla() {
             <View style={estilos.botones}>
               {/* En el móvil el "+ Coche" es el botón redondo de abajo. */}
               {movil ? null : <Boton tipo="primario" icono="add" texto="Coche" etiqueta="Nuevo coche" onPress={() => nuevoCoche()} />}
+              <Boton icono="business-outline" texto="Taller" etiqueta="Nuevo taller" onPress={nuevoTaller} />
               <Boton icono="folder-open-outline" texto="Datos" soloIcono={movil} onPress={() => setDatosAbierto(true)} />
             </View>
           </View>
@@ -412,10 +436,11 @@ export default function Pantalla() {
         onCerrar={() => setCocheAbierto(false)}
         onCerrado={alCerrarCoche}
       />
-      <FormularioTaller visible={tallerAbierto} id={idTaller} onCerrar={() => setTallerAbierto(false)} onBorrado={alBorrarTaller} />
+      <FormularioTaller visible={tallerAbierto} id={idTaller} onCerrar={() => setTallerAbierto(false)} onBorrado={alBorrarTaller} onBorradoConCoches={alBorrarTallerConCoches} />
       <VentanaDatos
         visible={datosAbierto}
         onCerrar={() => setDatosAbierto(false)}
+        onBorrado={alBorrarDatos}
         onNuevoTaller={() => {
           setDatosAbierto(false);
           setIdTaller(null);
