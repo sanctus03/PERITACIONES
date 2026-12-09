@@ -1,7 +1,7 @@
 // =============================================================================
 // IMPORTAR · RECONOCER EL TIPO DE ARCHIVO Y LEERLO
 // -----------------------------------------------------------------------------
-// Mira el contenido (no solo la extensión) para saber si es un .xlsx, un .ods,
+// Mira el contenido (no solo la extensión) para saber si es un .xlsx, un .xls, un .ods,
 // un PDF o un CSV, y devuelve los talleres y coches encontrados.
 // =============================================================================
 
@@ -9,6 +9,8 @@
 import { interpretarPaginasPdf } from './interpretarPdf';
 // Lectura de PDFs (web o nativo).
 import { leerPdfBytes } from './leerPdf';
+// Excel antiguo (.xls).
+import { leerXls } from './leerXls';
 // Lectura de hojas.
 import { decodificarTexto, elegirHojaYInterpretar, leerCsv, leerOds, leerXlsx, type ResultadoImportar } from './leerTabla';
 
@@ -24,8 +26,8 @@ export async function leerArchivoImportado(nombre: string, bytes: Uint8Array, re
   const extension = nombre.toLowerCase().split('.').pop() ?? '';
   // PDF: empieza por "%PDF".
   if (empiezaPor(bytes, 0x25, 0x50, 0x44, 0x46)) return interpretarPaginasPdf(await leerPdfBytes(bytes), referencia);
-  // Excel antiguo (.xls): contenedor OLE, que no sabemos leer.
-  if (empiezaPor(bytes, 0xd0, 0xcf, 0x11, 0xe0)) throw new Error('Los archivos .xls (Excel antiguo) no se pueden leer. Ábrelo en Excel y guárdalo como .xlsx.');
+  // Excel antiguo (.xls): contenedor OLE (D0 CF 11 E0 A1 B1 1A E1).
+  if (empiezaPor(bytes, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)) return elegirHojaYInterpretar(leerXls(bytes), referencia);
   // ZIP ("PK"): .xlsx u .ods según su extensión (y, si no cuadra, probamos el otro).
   if (empiezaPor(bytes, 0x50, 0x4b)) {
     // Orden de prueba.

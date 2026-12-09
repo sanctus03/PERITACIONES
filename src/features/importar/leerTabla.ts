@@ -8,7 +8,7 @@
 //   - interpretarTabla: reconoce la cabecera de la hoja «COCHES PARA CERRAR»
 //     (o de nuestro propio CSV) y crea los talleres y los coches.
 //   - elegirHojaYInterpretar: prueba todas las hojas y se queda con la mejor.
-// No se admite .xls (Excel 97): hay que guardarlo como .xlsx.
+// El .xls (Excel 97) se lee en leerXls.ts; el listado de encargos de las aseguradoras se entiende aquí.
 // =============================================================================
 
 // Descompresor de ZIP (los .xlsx y .ods son ZIP).
@@ -29,10 +29,12 @@ export interface ResultadoImportar {
   talleres: Taller[]; // Talleres encontrados.
   coches: Coche[]; // Coches encontrados.
   avisos: string[]; // Cosas que no se entendieron del todo.
+  agrupados?: number; // Encargos que se juntaron con otro del mismo coche y taller (listado de encargos).
+  cerrados?: number; // Encargos ya cerrados (con fecha de cierre) que no se importan.
 }
 
 // Máximo de columnas que miramos (la hoja real tiene 8; el resto es relleno).
-const MAX_COLUMNAS = 200;
+export const MAX_COLUMNAS = 200;
 // Decodifica los bytes de un texto.
 const DECODIFICADOR = new TextDecoder('utf-8');
 
@@ -41,7 +43,7 @@ const DECODIFICADOR = new TextDecoder('utf-8');
 // -----------------------------------------------------------------------------
 
 // Quita los espacios de las celdas y las vacías del final de la fila.
-function limpiarFila(fila: string[]): string[] {
+export function limpiarFila(fila: string[]): string[] {
   // Copia con cada celda recortada.
   const limpia = fila.map((c) => c.trim());
   // Quitamos las vacías del final.
@@ -78,7 +80,7 @@ function abrirZip(bytes: Uint8Array, quiere: (nombre: string) => boolean): Recor
     return unzipSync(bytes, { filter: (archivo) => quiere(archivo.name) });
   } catch {
     // No es un ZIP válido.
-    throw new Error('El archivo no se puede abrir. ¿Está dañado? Si es un .xls antiguo, guárdalo como .xlsx.');
+    throw new Error('El archivo no se puede abrir. ¿Está dañado?');
   }
 }
 
@@ -346,25 +348,62 @@ export function leerCsv(texto: string): string[][] {
 // Interpretar la tabla
 // -----------------------------------------------------------------------------
 
-// Columnas que reconocemos.
-type Columna = 'modelo' | 'matricula' | 'taxi' | 'entrada' | 'cita' | 'estado' | 'observaciones' | 'telefono' | 'taller';
+// Columnas que reconocemos (las tres últimas son del «listado de encargos» de las aseguradoras).
+type Columna = 'modelo' | 'matricula' | 'taxi' | 'entrada' | 'cita' | 'estado' | 'observaciones' | 'telefono' | 'taller' | 'siniestro' | 'encargo' | 'cierre';
 
 // Reconoce qué columna es una celda de la cabecera (o null).
 function columnaDeCabecera(celda: string): Columna | null {
   // Texto sin acentos, en mayúsculas.
   const texto = normalizar(celda);
   // Orden importante: "TELÉFONO TALLER" es teléfono, no taller; "MATRÍCULA TALLER" sería matrícula.
-  if (texto.includes('MATRICULA')) return 'matricula';
+  // En el listado de encargos la matrícula está en la columna «Objeto».
+  if (texto.includes('MATRICULA') || texto === 'OBJETO') return 'matricula';
+  // «Tel. Video» (otro teléfono, del cliente) no es el del taller.
   if (texto.includes('TELEFONO') || texto.includes('TLF') || texto === 'TEL') return 'telefono';
   if (texto.includes('MODELO')) return 'modelo';
   if (texto.includes('TAXI')) return 'taxi';
-  if (texto.includes('ENTRADA')) return 'entrada';
+  // Fecha de entrada; en el listado de encargos, «F. Visita».
+  if (texto.includes('ENTRADA') || texto.includes('VISITA')) return 'entrada';
+  if (texto.includes('CIERRE')) return 'cierre';
   if (texto.includes('CITA')) return 'cita';
-  if (texto.includes('ESTADO')) return 'estado';
+  // «Estado tras semana»: solo con SEMANA (el «Estado» del listado es el del encargo, «Recibido»).
+  if (texto.includes('ESTADO')) return texto.includes('SEMANA') ? 'estado' : null;
   if (texto.includes('OBSERV')) return 'observaciones';
+  if (texto.includes('SINIESTRO')) return 'siniestro';
+  if (texto.includes('ENCARGO')) return 'encargo';
   if (texto.includes('TALLER')) return 'taller';
-  // Otra cosa.
+  // Otra cosa (Tipo, Perito, Importe, Flota, Tomador...): no se importa.
   return null;
+}
+
+// Nombre del taller del listado de encargos: «Nombre, calle, número, CP - población - provincia».
+// Se queda con el nombre: lo anterior a la primera coma, sin un «(ig)» inicial y sin S.L., S.A.... al final.
+// Solo si la celda parece una dirección (coma seguida de más texto, o un código postal de 5 cifras).
+export function limpiarNombreTaller(texto: string): string {
+  const entero = texto.trim().replace(/\s+/g, ' ');
+  // ¿Parece una dirección?
+  if (!/,\s*\S/.test(entero) && !/\b\d{5}\b/.test(entero)) return entero;
+  // Antes de la primera coma.
+  let nombre = entero.split(',')[0];
+  // Prefijos entre paréntesis: «(ig) Car Condal».
+  nombre = nombre.replace(/^(\s*\([^)]*\))+\s*/, '');
+  // Formas legales al final (S.L., S.L.U., S.A., SL, SA, S.l...), una o varias veces.
+  const legal = /\s+(S\.?\s?L\.?(\s?U\.?)?|S\.?\s?A\.?)$/i;
+  while (legal.test(nombre)) nombre = nombre.replace(legal, '');
+  // Si no queda nada, el texto entero.
+  return nombre.trim() || entero;
+}
+
+// Teléfono con alternativas («913552475//6 26526599»): el primero completo y, si el resto parece otro número, también.
+export function limpiarTelefono(texto: string): string {
+  // Sin «//» no hay alternativas.
+  if (!texto.includes('//')) return texto.trim();
+  const partes = texto.split('//');
+  // Resto pegado sin espacios (en un PDF el segundo número puede venir partido en dos líneas).
+  const resto = partes.slice(1).join('').replace(/\s+/g, '');
+  const primero = partes[0].trim();
+  // Solo se añade el segundo si es un número razonable.
+  return /^\+?\d{6,}$/.test(resto) ? `${primero} / ${resto}` : primero;
 }
 
 // Convierte un número de serie de Excel (días desde 1899-12-30) en "AAAA-MM-DD", o '' si no lo parece.
@@ -394,6 +433,14 @@ function mayusculas(texto: string): string {
   return texto.trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
+// Coche del listado de encargos con las referencias de sus encargos.
+interface Agrupado {
+  coche: Coche; // El coche creado.
+  observaciones: string; // Observaciones de la hoja (antes de añadir las referencias).
+  siniestros: string[]; // Siniestros de sus encargos.
+  encargos: string[]; // Números de encargo (solo si el encargo no trae siniestro).
+}
+
 // Interpreta las filas de una hoja y crea talleres y coches.
 // Admite la hoja agrupada por taller (fila-banda con el nombre y luego sus coches) y la plana (columna TALLER).
 // "referencia" es la fecha de hoy: sirve para deducir el año de las fechas escritas sin año ("04-12").
@@ -402,8 +449,8 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
   const talleres: Taller[] = [];
   const coches: Coche[] = [];
   const avisos: string[] = [];
-  // Buscamos la fila de cabecera: la primera (entre las 30 primeras) con una celda "MATRICULA".
-  const posCabecera = filas.slice(0, 30).findIndex((fila) => fila.some((c) => normalizar(c).includes('MATRICULA')));
+  // Buscamos la fila de cabecera: la primera (entre las 30 primeras) con una celda "MATRICULA" (o «Objeto», en el listado de encargos).
+  const posCabecera = filas.slice(0, 30).findIndex((fila) => fila.some((c) => columnaDeCabecera(c) === 'matricula'));
   // Sin cabecera, no hay nada que leer.
   if (posCabecera < 0) return { talleres, coches, avisos };
   // Posición de cada columna.
@@ -414,8 +461,10 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     // Solo la primera de cada tipo.
     if (columna && columnas[columna] === undefined) columnas[columna] = posicion;
   });
-  // Sin columna de modelo escrita, suponemos que es la primera.
-  if (columnas.modelo === undefined) columnas.modelo = 0;
+  // ¿Es el listado de encargos de una aseguradora (con columna de siniestro o de encargo)?
+  const listado = columnas.siniestro !== undefined || columnas.encargo !== undefined;
+  // Sin columna de modelo escrita, suponemos que es la primera (salvo en el listado de encargos, que no tiene modelo).
+  if (columnas.modelo === undefined && !listado) columnas.modelo = 0;
   // Texto de una columna en una fila.
   const leer = (fila: string[], columna: Columna): string => {
     // Posición de la columna.
@@ -444,6 +493,11 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     talleres.push(existente);
     return existente;
   };
+  // Listado de encargos: coches ya creados por taller y matrícula, con sus referencias, y contadores.
+  const agrupadosPorClave = new Map<string, Agrupado>();
+  const listaAgrupados: Agrupado[] = [];
+  let agrupados = 0;
+  let cerrados = 0;
   // Taller actual (en la hoja agrupada).
   let actual: Taller | null = null;
   // ¿Ya avisamos de coches sin taller?
@@ -456,8 +510,8 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     const modelo = leer(fila, 'modelo');
     const matricula = limpiarMatricula(leer(fila, 'matricula'));
     const entradaBruta = leer(fila, 'entrada');
-    const nombreTaller = leer(fila, 'taller');
-    const telefono = leer(fila, 'telefono');
+    const nombreTaller = listado ? limpiarNombreTaller(leer(fila, 'taller')) : leer(fila, 'taller');
+    const telefono = limpiarTelefono(leer(fila, 'telefono'));
     // Una fila sin modelo, matrícula, fecha ni taller (vacía, o un total suelto) no interesa.
     if (!modelo && !matricula && !entradaBruta && !nombreTaller) continue;
     // Títulos y totales ("TOTAL COCHES:", "COCHES PARA CERRAR"): fuera.
@@ -471,6 +525,11 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     }
     // Un coche necesita al menos modelo o matrícula.
     if (!modelo && !matricula) continue;
+    // Listado de encargos: un encargo con fecha de cierre ya está cerrado.
+    if (listado && leer(fila, 'cierre')) {
+      cerrados++;
+      continue;
+    }
     // Taller del coche.
     let propietario: Taller;
     if (plana) {
@@ -492,8 +551,24 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
     const entrada = serie || leerFechaEscrita(entradaBruta, referencia);
     // Si no se entiende, vacía y avisamos.
     if (entrada === null) avisos.push(`Fecha no entendida en ${quien}: «${entradaBruta}»`);
+    // Referencias del encargo (siniestro y, si no hay, número de encargo).
+    const siniestro = leer(fila, 'siniestro');
+    // (En el PDF el número de encargo trae comas de millares: 190,758,179.)
+    const encargo = leer(fila, 'encargo').replace(/^(\d{1,3}(,\d{3})+)$/, (n) => n.replace(/,/g, ''));
+    // Listado de encargos: varios encargos del mismo coche en el mismo taller son un solo coche.
+    const clave = `${propietario.id}|${matricula}`;
+    const previo = listado && matricula ? agrupadosPorClave.get(clave) : undefined;
+    if (previo) {
+      agrupados++;
+      // Se queda la fecha de entrada más antigua.
+      if (entrada && (!previo.coche.fechaEntrada || entrada < previo.coche.fechaEntrada)) previo.coche.fechaEntrada = entrada;
+      // Y se apuntan sus referencias.
+      if (siniestro && !previo.siniestros.includes(siniestro)) previo.siniestros.push(siniestro);
+      if (!siniestro && encargo && !previo.encargos.includes(encargo)) previo.encargos.push(encargo);
+      continue;
+    }
     // Creamos el coche con las mismas mayúsculas que usa el almacén.
-    coches.push({
+    const coche: Coche = {
       id: crearId('c'),
       tallerId: propietario.id,
       modelo: mayusculas(modelo),
@@ -504,10 +579,26 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
       estado: mayusculas(leer(fila, 'estado')),
       observaciones: leer(fila, 'observaciones'),
       creado: ahora,
-    });
+    };
+    coches.push(coche);
+    if (listado) {
+      const agrupado = { coche, observaciones: coche.observaciones, siniestros: siniestro ? [siniestro] : [], encargos: !siniestro && encargo ? [encargo] : [] };
+      listaAgrupados.push(agrupado);
+      if (matricula) agrupadosPorClave.set(clave, agrupado);
+    }
   }
+  // Listado de encargos: las referencias pasan a las observaciones («Siniestros: 1, 2, 3»).
+  for (const g of listaAgrupados) {
+    const partes = [g.observaciones];
+    if (g.siniestros.length > 0) partes.push(`${g.siniestros.length > 1 ? 'Siniestros' : 'Siniestro'}: ${g.siniestros.join(', ')}`);
+    if (g.encargos.length > 0) partes.push(`${g.encargos.length > 1 ? 'Encargos' : 'Encargo'}: ${g.encargos.join(', ')}`);
+    g.coche.observaciones = partes.filter(Boolean).join(' · ');
+  }
+  // Avisos del listado.
+  if (cerrados > 0) avisos.push(`${cerrados} ${cerrados === 1 ? 'encargo ya cerrado (con fecha de cierre) no se importa' : 'encargos ya cerrados (con fecha de cierre) no se importan'}.`);
+  if (agrupados > 0) avisos.push(`${agrupados} ${agrupados === 1 ? 'encargo era del mismo coche y taller que otro' : 'encargos eran del mismo coche y taller que otros'}: se juntan y sus siniestros van en observaciones.`);
   // Resultado.
-  return { talleres, coches, avisos };
+  return listado ? { talleres, coches, avisos, agrupados, cerrados } : { talleres, coches, avisos };
 }
 
 // Prueba todas las hojas y se queda con la que da más coches (con empate, más talleres y, luego, la primera).
@@ -522,7 +613,7 @@ export function elegirHojaYInterpretar(hojas: string[][][], referencia: Date): R
     if (resultado.coches.length > mejor.coches.length || (resultado.coches.length === mejor.coches.length && resultado.talleres.length > mejor.talleres.length)) mejor = resultado;
   }
   // Si no se encontró nada, lo decimos.
-  if (mejor.coches.length === 0 && mejor.talleres.length === 0) mejor.avisos.push('No se encontró una tabla con la columna MATRICULA.');
+  if (mejor.coches.length === 0 && mejor.talleres.length === 0) mejor.avisos.push('No encuentro la columna de matrícula (MATRÍCULA u OBJETO)');
   // Mejor hoja.
   return mejor;
 }

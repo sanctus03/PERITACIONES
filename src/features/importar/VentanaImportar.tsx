@@ -1,7 +1,7 @@
 // =============================================================================
 // VENTANA "IMPORTAR"
 // -----------------------------------------------------------------------------
-// Elige un archivo (.xlsx, .ods, .csv o PDF), cuenta lo que contiene y deja
+// Elige un archivo (.xlsx, .xls, .ods, .csv o PDF), cuenta lo que contiene y deja
 // elegir entre añadirlo a los datos actuales o sustituirlos. Sin Alert.alert (no
 // funciona en la web): los errores y la confirmación salen dentro de la ventana.
 // =============================================================================
@@ -23,7 +23,7 @@ import { Boton, Ventana } from '@/compartido/componentes';
 import { ESPACIO, useTema } from '@/compartido/tema';
 
 // Extensiones que acepta el selector.
-const ACEPTA = '.xlsx,.ods,.csv,.txt,.pdf';
+const ACEPTA = '.xlsx,.xls,.ods,.csv,.txt,.pdf';
 
 // Propiedades.
 interface Props {
@@ -118,7 +118,7 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
   return (
     <Ventana visible={visible} titulo="Importar" onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
       <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
-        Crea tus talleres y coches desde la hoja de cálculo: Excel (.xlsx), LibreOffice (.ods), CSV o un PDF de la hoja. Los archivos .xls antiguos no se pueden leer: guárdalos como .xlsx. El archivo se lee en este dispositivo y no se envía a ningún sitio.
+        Crea tus talleres y coches desde la hoja de cálculo: Excel (.xlsx y .xls antiguo), LibreOffice (.ods), CSV o un PDF de la hoja; también el listado de encargos de la aseguradora (.xls o PDF). El archivo se lee en este dispositivo y no se envía a ningún sitio.
       </Text>
       <Boton texto={leyendo ? 'Leyendo…' : 'Elegir archivo'} onPress={leyendo ? () => {} : elegir} />
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
@@ -127,6 +127,12 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
           <Text style={[estilos.titulo, { color: colores.texto }]}>
             Encontrados {leido.talleres.length} talleres y {leido.coches.length} coches
           </Text>
+          {leido.agrupados ? (
+            <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
+              {leido.agrupados} siniestros agrupados en coches que ya tenían otro (sus números van en observaciones).
+            </Text>
+          ) : null}
+          {leido.cerrados ? <Text style={[estilos.texto, { color: colores.textoSecundario }]}>{leido.cerrados} encargos cerrados omitidos.</Text> : null}
           {leido.avisos.slice(0, 5).map((aviso, i) => (
             <Text key={i} style={[estilos.texto, { color: colores.textoSecundario }]}>
               • {aviso}

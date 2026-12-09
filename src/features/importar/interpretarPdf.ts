@@ -14,6 +14,10 @@
 //      Las páginas de columnas posteriores se unen a las primeras por su
 //      posición vertical (la altura de cada fila es la misma en todas).
 //   4. Las filas resultantes se interpretan como cualquier otra hoja.
+// Además se entiende el «LISTADO DE ENCARGOS A PERITOS» de las aseguradoras
+// (reconstruirListado): su cabecera (Tipo, Nº Encargo, Siniestro, Objeto...) fija
+// las columnas de cada página y las celdas que se parten en varias líneas
+// (matrícula, taller, teléfono) se vuelven a unir.
 // Todo son funciones puras (sin pdf.js): se prueban con datos inventados.
 // =============================================================================
 
@@ -278,8 +282,109 @@ export function separarSecciones(paginas: PaginaPdf[]): PaginaPdf[][] {
   return secciones;
 }
 
+// -----------------------------------------------------------------------------
+// Listado de encargos de la aseguradora
+// -----------------------------------------------------------------------------
+
+// Una columna de la cabecera del listado: su texto y el centro (el texto de las celdas va centrado).
+export interface ColumnaListado {
+  texto: string; // Texto de la cabecera, tal cual ("NºEncargo", "F. Visita"...).
+  centro: number; // Centro horizontal.
+}
+
+// Cabecera del listado en una página.
+export interface CabeceraListado {
+  columnas: ColumnaListado[]; // De izquierda a derecha.
+  yAbajo: number; // Altura de la línea de cabecera: los datos están por debajo.
+}
+
+// Busca la cabecera del listado de encargos (una línea con «Siniestro» y «Objeto» o «Matrícula»), o null.
+export function buscarCabeceraListado(lineas: PaginaPdf): CabeceraListado | null {
+  for (const linea of lineas) {
+    // Textos de la línea (unimos los trozos que casi se tocan: un mismo título partido).
+    const unidos: TrozoPdf[] = [];
+    for (const t of [...linea.trozos].sort((a, b) => a.x - b.x)) {
+      const ultimo = unidos[unidos.length - 1];
+      if (ultimo && t.x - (ultimo.x + ultimo.ancho) < 2) unidos[unidos.length - 1] = { texto: `${ultimo.texto}${t.texto}`, x: ultimo.x, ancho: t.x + t.ancho - ultimo.x };
+      else unidos.push({ ...t });
+    }
+    // Palabras de la línea.
+    const textos = unidos.map((t) => normalizar(t.texto));
+    // Debe tener «SINIESTRO» y «OBJETO» (o «MATRÍCULA») como títulos enteros y varias columnas.
+    if (unidos.length >= 4 && textos.includes('SINIESTRO') && (textos.includes('OBJETO') || textos.includes('MATRICULA'))) {
+      return { columnas: unidos.map((t) => ({ texto: t.texto.trim(), centro: t.x + t.ancho / 2 })), yAbajo: linea.y };
+    }
+  }
+  return null;
+}
+
+// Junta un trozo de texto a una celda: sin espacio si la celda acaba en guion pegado a una letra o cifra (matrícula «1111-» + «AAA»), con espacio si no.
+function unirCelda(actual: string, texto: string): string {
+  if (!actual) return texto;
+  return /[A-Za-z0-9]-$/.test(actual) ? `${actual}${texto}` : `${actual} ${texto}`;
+}
+
+// Reconstruye la tabla del listado de encargos (o null si el PDF no es uno).
+// Cada página con cabecera fija sus columnas (las páginas sin cabecera usan la última); un encargo empieza en la
+// línea con texto en la primera columna (Tipo) o en la de siniestro/encargo, y las líneas siguientes sin eso
+// (aunque sean de otra página) son la continuación de sus celdas.
+export function reconstruirListado(paginas: PaginaPdf[]): Hoja | null {
+  // Cabecera vigente.
+  let cabecera: CabeceraListado | null = null;
+  // Primera cabecera encontrada (la que se pone en la tabla).
+  let primera: CabeceraListado | null = null;
+  // Encargos (una lista de celdas por encargo).
+  const registros: string[][] = [];
+  for (const pagina of paginas) {
+    // ¿Esta página trae su cabecera?
+    const propia = buscarCabeceraListado(pagina);
+    if (propia) {
+      cabecera = propia;
+      primera ??= propia;
+    }
+    // Sin cabecera todavía, no sabemos leer.
+    if (!cabecera) continue;
+    // Líneas de datos: bajo la cabecera de la página (o todas, si no trae).
+    const lineas = propia ? pagina.filter((l) => l.y < propia.yAbajo - 0.5) : pagina;
+    // Columnas que marcan el inicio de un encargo: la primera, siniestro y nº de encargo.
+    const inicio = cabecera.columnas.map((c, i) => i === 0 || /SINIESTRO|ENCARGO/.test(normalizar(c.texto)));
+    for (const linea of lineas) {
+      // Texto de cada columna en esta línea (la columna con el centro más cercano).
+      const celdas: string[] = cabecera.columnas.map(() => '');
+      for (const trozo of [...linea.trozos].sort((a, b) => a.x - b.x)) {
+        const texto = trozo.texto.trim();
+        if (!texto) continue;
+        const centro = trozo.x + trozo.ancho / 2;
+        let mejor = 0;
+        cabecera.columnas.forEach((c, i) => {
+          if (Math.abs(c.centro - centro) < Math.abs((cabecera as CabeceraListado).columnas[mejor].centro - centro)) mejor = i;
+        });
+        celdas[mejor] = celdas[mejor] ? `${celdas[mejor]} ${texto}` : texto;
+      }
+      // Línea vacía: nada.
+      if (celdas.every((c) => !c)) continue;
+      // ¿Empieza un encargo nuevo?
+      if (celdas.some((c, i) => c && inicio[i])) registros.push(celdas);
+      else if (registros.length > 0) {
+        // Continuación: se añade a cada columna del encargo anterior.
+        const ultimo = registros[registros.length - 1];
+        celdas.forEach((c, i) => {
+          if (c) ultimo[i] = unirCelda(ultimo[i], c);
+        });
+      }
+    }
+  }
+  // Sin cabecera o sin encargos, no es un listado.
+  if (!primera || registros.length === 0) return null;
+  // La tabla: cabecera y un encargo por fila.
+  return [primera.columnas.map((c) => c.texto), ...registros];
+}
+
 // Interpreta las páginas de un PDF: cada sección se reconstruye como tabla y se elige la que más coches da.
 export function interpretarPaginasPdf(paginas: PaginaPdf[], referencia: Date): ResultadoImportar {
+  // ¿Es un listado de encargos de la aseguradora?
+  const listado = reconstruirListado(paginas);
+  if (listado) return elegirHojaYInterpretar([listado], referencia);
   // Tablas de cada sección.
   const tablas = separarSecciones(paginas).map(reconstruirTabla);
   // Interpretamos y elegimos la mejor.

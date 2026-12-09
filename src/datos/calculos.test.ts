@@ -4,11 +4,13 @@ import {
   avisoCoche,
   calcularTotales,
   diasDesdeEntrada,
+  emparejarTaller,
   filtrarPorAviso,
   leerFechaEscrita,
   limpiarMatricula,
   normalizar,
   ordenarPorFecha,
+  palabrasDeTaller,
 } from './calculos';
 import type { Coche, Taller } from './tipos';
 
@@ -125,5 +127,46 @@ describe('filtrarPorAviso', () => {
     const talleres: Taller[] = [{ id: 't1', nombre: 'TALLER UNO', telefono: '' }, { id: 't2', nombre: 'TALLER DOS', telefono: '' }];
     const filtrados = filtrarPorAviso(VARIOS, 'semana', REF);
     expect(ordenarPorFecha(filtrados, talleres, 'DOS').map((c) => c.id)).toEqual(['d']);
+  });
+});
+
+describe('palabrasDeTaller y emparejarTaller', () => {
+  // Talleres de ejemplo (nombres de negocios inventados o genéricos).
+  const existentes = ['TORREJÓN ZONA NORTE (MIGUEL)', 'CAR CONDAL LA LLAGOSTA', 'CONFORT CAR', 'CABARMOVIL (EMILIO)', 'MONTE RALLY', 'FRANCISCO GONZALEZ', 'SANYUS (MARIANO)', 'MECA AUTO', 'AUTOLEX', 'REGORDOÑO (JOSAN)'].map(
+    (nombre, i) => ({ id: `t${i}`, nombre }),
+  );
+  const nombreDe = (id: string | undefined) => existentes.find((t) => t.id === id)?.nombre;
+
+  it('quita acentos, paréntesis, signos, formas legales y palabras genéricas', () => {
+    expect(palabrasDeTaller('Talleres Regordoño, S.L. (Josan)')).toEqual(['REGORDONO']);
+    expect(palabrasDeTaller('(ig) Car Condal de la Llagosta S.A.')).toEqual(['CAR', 'CONDAL', 'LLAGOSTA']);
+  });
+  it('casa los nombres del listado con los talleres que ya había', () => {
+    expect(nombreDe(emparejarTaller('Confort Car Tyres Automotive', existentes))).toBe('CONFORT CAR');
+    expect(nombreDe(emparejarTaller('Talleres Monte Rally', existentes))).toBe('MONTE RALLY');
+    expect(nombreDe(emparejarTaller('Sanyus Motor', existentes))).toBe('SANYUS (MARIANO)');
+    expect(nombreDe(emparejarTaller('Talleres Regordoño', existentes))).toBe('REGORDOÑO (JOSAN)');
+    expect(nombreDe(emparejarTaller('TORREJÓN ZONA NORTE', existentes))).toBe('TORREJÓN ZONA NORTE (MIGUEL)');
+    expect(nombreDe(emparejarTaller('Talleres Francisco Gonzalez', existentes))).toBe('FRANCISCO GONZALEZ');
+    expect(nombreDe(emparejarTaller('Meca Auto', existentes))).toBe('MECA AUTO');
+  });
+  it('no mezcla talleres distintos', () => {
+    // Comparten solo «CAR» o «GONZÁLEZ»: no basta.
+    expect(emparejarTaller('Chapa y Pintura Hermanos González', existentes)).toBeUndefined();
+    expect(emparejarTaller('Talleres Brasinca', existentes)).toBeUndefined();
+    expect(emparejarTaller('', existentes)).toBeUndefined();
+  });
+  it('la misma primera palabra de 4 letras o más casa; de menos, no', () => {
+    expect(nombreDe(emparejarTaller('Autolex Hermanos', existentes))).toBe('AUTOLEX');
+    expect(emparejarTaller('Car Plus', [{ id: 'a', nombre: 'Car Express' }])).toBeUndefined();
+  });
+  it('con empate entre dos talleres no elige ninguno', () => {
+    const dos = [
+      { id: 'a', nombre: 'Sanyus Norte' },
+      { id: 'b', nombre: 'Sanyus Sur' },
+    ];
+    expect(emparejarTaller('Sanyus Motor', dos)).toBeUndefined();
+    // Con una palabra más en común, gana ese.
+    expect(emparejarTaller('Sanyus Motor Norte', dos)).toBe('a');
   });
 });
