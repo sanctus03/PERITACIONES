@@ -6,6 +6,17 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.5.0 · Importar carátulas en PDF
+
+*9 de diciembre de 2026*
+
+- **Importar la carátula de una peritación (PDF de la aseguradora)**: se reconoce la ficha del siniestro y se crea el coche con su número de siniestro (EXPEDIENTE), su matrícula (la del «Vehículo a Peritar», o la de la Póliza si falta), el modelo, la fecha de entrada (la «Fecha para peritar») y su taller con el teléfono del taller. Nunca se importan nombres de personas, datos de la póliza, direcciones ni daños, ni la matrícula del vehículo contrario.
+- Un PDF puede traer varias carátulas; si un mismo coche sale en varias, se junta en uno con todos sus siniestros y la fecha más antigua. Una carátula sin matrícula se avisa como «Carátula sin matrícula (expediente N)».
+- Al añadir, si el coche ya existe sin modelo, se completa con el de la carátula (igual con la cita y el día libre del taxi vacíos; nunca se pisa lo ya escrito).
+- **Taxi detectado en la carátula**: si en la póliza el uso es taxi, el modelo se guarda con «TAXI» delante (el día libre se pone a mano).
+
+---
+
 ## 1.4.1 · Talleres sin coches visibles
 
 *9 de diciembre de 2026*

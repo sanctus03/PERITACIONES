@@ -128,6 +128,16 @@ describe('importar', () => {
     expect(coches.every((c) => talleres.some((x) => x.id === c.tallerId))).toBe(true);
     expect(coches.find((c) => c.matricula === '5555XYZ')?.modelo).toBe('FORD KA');
   });
+  it('añadir: completa el modelo vacío del coche que ya estaba y no pisa uno escrito', () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '' });
+    const a = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, modelo: '', matricula: '1111AAA' });
+    const b = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, modelo: 'FORD KA', matricula: '2222BBB' });
+    const mk = (id: string, matricula: string) => ({ id, tallerId: 'x1', siniestros: [], modelo: 'Seat Leon Style', matricula, taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' });
+    useAlmacen.getState().importar({ talleres: [{ id: 'x1', nombre: 'Brasinca', telefono: '' }], coches: [mk('y1', '1111AAA'), mk('y2', '2222BBB')] }, 'añadir');
+    const { coches } = useAlmacen.getState();
+    expect(coches.find((c) => c.id === a)?.modelo).toBe('SEAT LEON STYLE');
+    expect(coches.find((c) => c.id === b)?.modelo).toBe('FORD KA');
+  });
   it('añadir no pisa un teléfono que ya había', () => {
     useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '+34 999' });
     const r = useAlmacen.getState().importar(archivo, 'añadir');

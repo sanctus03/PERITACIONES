@@ -290,6 +290,10 @@ export const useAlmacen = create<Almacen>()(
             const completado = { ...actual };
             if (!actual.fechaEntrada && limpio.fechaEntrada) completado.fechaEntrada = limpio.fechaEntrada;
             if (!actual.observaciones.trim() && limpio.observaciones) completado.observaciones = limpio.observaciones;
+            // Modelo, cita y día libre vacíos también se completan (la carátula trae el modelo que el listado no tiene).
+            if (!actual.modelo && limpio.modelo) completado.modelo = limpio.modelo;
+            if (!actual.fechaCita && limpio.fechaCita) completado.fechaCita = limpio.fechaCita;
+            if (!actual.taxiDiaLibre && limpio.taxiDiaLibre) completado.taxiDiaLibre = limpio.taxiDiaLibre;
             // Los siniestros se suman a los que ya tenía (sin repetir).
             completado.siniestros = unirSiniestros(actual.siniestros ?? [], limpio.siniestros);
             coches[posicion] = completado;
