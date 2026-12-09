@@ -72,7 +72,7 @@ for (const apartado of apartados) {
 }
 
 // Pie común de todas las notas.
-const PIE = `\n\n---\n\nRegistro completo de todas las versiones: [CHANGELOG.md](https://github.com/${REPO}/blob/main/CHANGELOG.md) · App: <https://sanctus03.github.io/Coches_Para_Cerrar/>`;
+const PIE = `\n\n---\n\nRegistro completo de todas las versiones: [CHANGELOG.md](https://github.com/${REPO}/blob/main/CHANGELOG.md) · App: <https://sanctus03.github.io/PERITACIONES/>`;
 
 // De la más antigua a la más nueva (así las comparaciones encuentran la etiqueta anterior).
 for (const version of versiones.reverse()) {
