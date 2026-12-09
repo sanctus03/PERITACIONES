@@ -56,6 +56,14 @@ interface Almacen extends Datos {
   cerrarCoche: (id: string) => Coche | undefined;
   // Vuelve a poner un coche cerrado (deshacer).
   restaurarCoche: (coche: Coche) => void;
+  // Borra el taller y todos sus coches. Devuelve ambos para poder deshacer.
+  borrarTallerConCoches: (id: string) => { taller: Taller; coches: Coche[] };
+  // Borra todos los talleres y coches. Devuelve lo que había (foto) para poder deshacer.
+  borrarTodo: () => Datos;
+  // Borra todos los coches y deja los talleres. Devuelve los coches borrados para poder deshacer.
+  borrarCoches: () => Coche[];
+  // Vuelve a poner exactamente una foto de los datos (deshacer de borrarTodo).
+  restaurarDatos: (datos: Datos) => void;
   // Sustituye todos los datos (al recuperar una copia).
   reemplazarTodo: (datos: Datos) => void;
   // Importa datos de un archivo: 'añadir' los suma a los actuales; 'sustituir' reemplaza todo. Devuelve los totales.
@@ -146,6 +154,36 @@ export const useAlmacen = create<Almacen>()(
         // Lo devolvemos para poder deshacer.
         return taller;
       },
+
+      borrarTallerConCoches: (id) => {
+        // El taller.
+        const taller = get().talleres.find((t) => t.id === id);
+        if (!taller) throw new Error('El taller ya no existe.');
+        // Sus coches.
+        const coches = get().coches.filter((c) => c.tallerId === id);
+        // Quitamos ambos.
+        set((estado) => ({ talleres: estado.talleres.filter((t) => t.id !== id), coches: estado.coches.filter((c) => c.tallerId !== id) }));
+        // Los devolvemos para poder deshacer.
+        return { taller, coches };
+      },
+
+      borrarTodo: () => {
+        // Foto de lo que había.
+        const foto: Datos = { talleres: get().talleres, coches: get().coches };
+        // Vaciamos.
+        set({ talleres: [], coches: [] });
+        return foto;
+      },
+
+      borrarCoches: () => {
+        // Coches que había.
+        const borrados = get().coches;
+        // Quitamos solo los coches (talleres y teléfonos se quedan).
+        set({ coches: [] });
+        return borrados;
+      },
+
+      restaurarDatos: (datos) => set({ talleres: datos.talleres, coches: datos.coches }),
 
       restaurarTaller: (taller) => set((estado) => ({ talleres: [...estado.talleres.filter((t) => t.id !== taller.id), taller] })),
 

@@ -27,17 +27,21 @@ import { ESPACIO, useTema } from '@/compartido/tema';
 interface Props {
   visible: boolean; // ¿Se ve?
   onCerrar: () => void; // Al cerrar.
+  onBorrado: (texto: string, deshacer: () => void) => void; // Tras borrar datos (para ofrecer "Deshacer").
   onNuevoTaller: () => void; // Al pulsar "+ Taller nuevo".
 }
 
 // Ventana de datos.
-export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
+export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Props) {
   // Colores.
   const { colores } = useTema();
   // Datos y acción de sustituir.
   const talleres = useAlmacen((s) => s.talleres);
   const coches = useAlmacen((s) => s.coches);
   const reemplazarTodo = useAlmacen((s) => s.reemplazarTodo);
+  const borrarTodo = useAlmacen((s) => s.borrarTodo);
+  const borrarCoches = useAlmacen((s) => s.borrarCoches);
+  const restaurarDatos = useAlmacen((s) => s.restaurarDatos);
   // Resultado de la última acción.
   const [mensaje, setMensaje] = useState('');
   // ¿El mensaje es un error?
@@ -46,6 +50,8 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
   const [pendiente, setPendiente] = useState<Datos | null>(null);
   // ¿Se ha pulsado "Sustituir datos" una vez?
   const [confirmar, setConfirmar] = useState(false);
+  // Borrado pendiente de segunda pulsación: 'todo', 'coches' o ninguno.
+  const [borrando, setBorrando] = useState<'todo' | 'coches' | null>(null);
   // ¿Está abierta la ventana de importar?
   const [importando, setImportando] = useState(false);
 
@@ -58,6 +64,7 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
     setEsError(false);
     setPendiente(null);
     setConfirmar(false);
+    setBorrando(null);
     setImportando(false);
   }, [visible]);
 
@@ -111,6 +118,33 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
     avisar('Datos recuperados');
   };
 
+  // Borra todo o solo los coches (dos pulsaciones; luego se puede deshacer desde el aviso).
+  const borrar = (que: 'todo' | 'coches') => {
+    // Primera pulsación: avisamos de lo que se borrará y pedimos confirmar.
+    if (borrando !== que) {
+      setBorrando(que);
+      avisar(
+        que === 'todo'
+          ? `Se borrarán ${talleres.length} talleres y ${coches.length} coches de este dispositivo. Pulsa otra vez para borrar.`
+          : `Se borrarán ${coches.length} coches (los talleres y sus teléfonos se quedan). Pulsa otra vez para borrar.`,
+      );
+      return;
+    }
+    // Segunda: borramos y ofrecemos deshacer.
+    setBorrando(null);
+    setPendiente(null);
+    setConfirmar(false);
+    if (que === 'todo') {
+      const foto = borrarTodo();
+      onBorrado(`Borrados ${foto.talleres.length} talleres y ${foto.coches.length} coches`, () => restaurarDatos(foto));
+    } else {
+      const antes: Datos = { talleres, coches };
+      const borrados = borrarCoches();
+      onBorrado(`Borrados ${borrados.length} coches`, () => restaurarDatos(antes));
+    }
+    avisar('Datos borrados. Puedes deshacerlo unos segundos desde el aviso de abajo.');
+  };
+
   // Exporta a CSV.
   const exportar = async () => {
     try {
@@ -137,6 +171,11 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
       </View>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
       {pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
+      <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
+      <View style={estilos.botones}>
+        <Boton tipo="peligro" texto={borrando === 'coches' ? 'Pulsa otra vez para borrar los coches' : 'Borrar solo los coches'} onPress={() => borrar('coches')} />
+        <Boton tipo="peligro" texto={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} onPress={() => borrar('todo')} />
+      </View>
       <VentanaImportar visible={importando} onCerrar={() => setImportando(false)} />
     </Ventana>
   );
@@ -145,5 +184,6 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
 // Estilos.
 const estilos = StyleSheet.create({
   texto: { fontSize: 15, lineHeight: 21 },
+  pequeno: { fontSize: 13, lineHeight: 18 },
   botones: { gap: ESPACIO.s },
 });
