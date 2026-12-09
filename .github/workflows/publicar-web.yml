@@ -1,0 +1,91 @@
+# =============================================================================
+# PUBLICAR LA WEB APP EN GITHUB PAGES
+# -----------------------------------------------------------------------------
+# Cada vez que se actualiza la rama main, GitHub ejecuta estos pasos en sus
+# servidores (gratis): instala la app, pasa las pruebas, genera la web app y la
+# publica en https://sanctus03.github.io/<nombre-del-repositorio>/
+# En las propuestas de cambio (pull requests) solo comprueba que todo funciona,
+# sin publicar nada.
+# =============================================================================
+
+# Nombre que aparece en la pestaña "Actions" de GitHub.
+name: Publicar web app
+
+# Cuándo se ejecuta.
+on:
+  # Al subir cambios a main.
+  push:
+    branches: [main]
+  # En cada propuesta de cambio (solo comprueba, no publica).
+  pull_request:
+  # Y a mano, con el botón "Run workflow" de la pestaña Actions.
+  workflow_dispatch:
+
+# Permisos mínimos por defecto: solo leer el código. El permiso para publicar se da
+# únicamente al paso "publicar" (más abajo), que nunca se ejecuta en propuestas de cambio.
+permissions:
+  contents: read # Leer el código.
+
+# Si se suben dos cambios seguidos, se publican en orden (sin cancelar el que está en marcha).
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Construir: genera la web app en la carpeta dist/.
+  # ---------------------------------------------------------------------------
+  construir:
+    runs-on: ubuntu-latest # Ordenador Linux de GitHub.
+    env:
+      EXPO_NO_TELEMETRY: 1 # No enviar estadísticas de uso de Expo.
+      # Carpeta de la web = nombre del repositorio (GitHub Pages publica en /<repositorio>/). Si el
+      # repositorio cambia de nombre, la app se genera sola para la dirección nueva (ver app.config.js).
+      CARPETA_WEB: /${{ github.event.repository.name }}
+    steps:
+      # Descarga el código del repositorio (sin guardar la credencial de GitHub en el disco).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Instala Node.js 22 y guarda las librerías descargadas para ir más rápido la próxima vez.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Instala exactamente las versiones de librerías de package-lock.json SIN ejecutar sus programas de
+      # instalación (--ignore-scripts): si alguien colara código malicioso en una librería, no se ejecutaría aquí,
+      # en el ordenador que publica la web. Ninguna librería de la app lo necesita (la única que tiene uno,
+      # @parcel/watcher, solo lo usa para compilarse a mano y trae su versión ya compilada).
+      - run: npm ci --ignore-scripts
+      # Revisa si alguna librería que llega a la app publicada tiene vulnerabilidades conocidas graves (solo avisa).
+      - run: npm audit --omit=dev --audit-level=high || echo "::warning::npm audit ha encontrado vulnerabilidades en las librerías"
+      # Comprueba los tipos de TypeScript.
+      - run: npm run typecheck
+      # Ejecuta las pruebas automáticas.
+      - run: npm test -- --ci
+      # Genera la web app (expo export + iconos, manifiesto y service worker).
+      - run: npm run web:exportar
+      # Empaqueta la carpeta dist/ para GitHub Pages (no en las propuestas de cambio).
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  # ---------------------------------------------------------------------------
+  # 2. Publicar: sube el paquete a GitHub Pages (solo desde main).
+  # ---------------------------------------------------------------------------
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' # Nunca desde propuestas de cambio.
+    needs: construir # Espera a que termine la construcción.
+    runs-on: ubuntu-latest # Ordenador Linux de GitHub.
+    # Solo este paso puede publicar en GitHub Pages.
+    permissions:
+      pages: write # Publicar en GitHub Pages.
+      id-token: write # Demostrar a GitHub Pages que la publicación viene de este repositorio.
+    environment:
+      name: github-pages # Entorno especial de GitHub Pages.
+      url: ${{ steps.despliegue.outputs.page_url }} # Dirección publicada (aparece en GitHub).
+    steps:
+      # Publica el paquete.
+      - id: despliegue
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Coches para cerrar",
+    "slug": "coches-para-cerrar",
+    "version": "1.0.0",
+    "scheme": "cochesparacerrar",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "output": "single",
+      "lang": "es",
+      "name": "Coches para cerrar",
+      "shortName": "Coches para cerrar",
+      "description": "Coches pendientes de cerrar, agrupados por taller.",
+      "themeColor": "#1667C9",
+      "backgroundColor": "#F2F2F7",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F2F2F7"
+        }
+      ]
+    ],
+    "experiments": {
+      "baseUrl": "/Coches_Para_Cerrar"
+    },
+    "icon": "./assets/icon.png"
+  }
+}

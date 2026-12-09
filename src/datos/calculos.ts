@@ -1,0 +1,258 @@
+// =============================================================================
+// CÁLCULOS (SIN PANTALLAS)
+// -----------------------------------------------------------------------------
+// Funciones puras que usan las pantallas: ordenar talleres y coches igual que
+// en la hoja (A–Z sin tener en cuenta los acentos), contar los días desde la
+// entrada, los avisos de la hoja ("pasada 1 semana" y "pasado 1 mes"), el
+// buscador y la lectura de fechas escritas a mano ("04-12").
+// Al ser funciones puras se prueban fácilmente (calculos.test.ts).
+// =============================================================================
+
+// Tipos de datos.
+import type { Coche, Taller } from './tipos';
+
+// -----------------------------------------------------------------------------
+// Texto
+// -----------------------------------------------------------------------------
+
+// Pasa un texto a mayúsculas, sin acentos y sin espacios sobrantes (para comparar y buscar).
+export function normalizar(texto: string | undefined | null): string {
+  // Quitamos los acentos separando la letra de su tilde y borrando la tilde.
+  return String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .trim();
+}
+
+// Compara dos textos en orden alfabético español, sin tener en cuenta acentos ni mayúsculas.
+export function compararTexto(a: string, b: string): number {
+  // localeCompare con 'es' ordena la Ñ en su sitio.
+  return normalizar(a).localeCompare(normalizar(b), 'es');
+}
+
+// Limpia una matrícula: mayúsculas, sin espacios ni guiones ("7318 hrm" → "7318HRM").
+export function limpiarMatricula(texto: string): string {
+  // Normalizamos y quitamos todo lo que no sea letra o número.
+  return normalizar(texto).replace(/[^A-Z0-9]/g, '');
+}
+
+// -----------------------------------------------------------------------------
+// Fechas (siempre en hora local, nunca en UTC)
+// -----------------------------------------------------------------------------
+
+// Convierte "AAAA-MM-DD" en una fecha local a medianoche (o null si no es válida).
+export function leerFechaIso(texto: string): Date | null {
+  // Comprobamos el formato.
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+  // Si no encaja, no hay fecha.
+  if (!partes) return null;
+  // Creamos la fecha local.
+  const fecha = new Date(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]));
+  // Comprobamos que el día existe (por ejemplo, que no sea 31-02).
+  if (fecha.getMonth() !== Number(partes[2]) - 1) return null;
+  // Fecha válida.
+  return fecha;
+}
+
+// Convierte una fecha en "AAAA-MM-DD" (hora local).
+export function fechaIso(fecha: Date): string {
+  // Año, mes y día con ceros delante.
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+// Fecha de hoy a medianoche (hora local).
+export function hoy(): Date {
+  // Fecha y hora actuales.
+  const ahora = new Date();
+  // Quitamos la hora.
+  return new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+}
+
+// Muestra una fecha "AAAA-MM-DD" como en la hoja: "04-12" (o "04-12-2025" si es de otro año).
+export function fechaCorta(iso: string, referencia: Date = hoy()): string {
+  // Leemos la fecha.
+  const fecha = leerFechaIso(iso);
+  // Sin fecha, nada.
+  if (!fecha) return '';
+  // Día y mes.
+  const diaMes = `${String(fecha.getDate()).padStart(2, '0')}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+  // Si es de otro año, lo añadimos.
+  return fecha.getFullYear() === referencia.getFullYear() ? diaMes : `${diaMes}-${fecha.getFullYear()}`;
+}
+
+// Lee una fecha escrita a mano: "4-12", "04/12", "04-12-26", "04-12-2026" o "2026-12-04".
+// Sin año, se toma el de hoy; si así quedaría a más de 2 meses en el futuro, se entiende el año anterior
+// (en diciembre, "15-01" es de este enero... salvo que estemos en enero: entonces sí es de este año).
+// Devuelve "AAAA-MM-DD", "" si el texto está vacío, o null si no se entiende.
+export function leerFechaEscrita(texto: string, referencia: Date = hoy()): string | null {
+  // Quitamos espacios.
+  const limpio = texto.trim();
+  // Vacío: sin fecha (es válido).
+  if (!limpio) return '';
+  // Formato ISO directo.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpio)) return leerFechaIso(limpio) ? limpio : null;
+  // Día, mes y año opcional separados por guion, barra o punto.
+  const partes = /^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2}|\d{4}))?$/.exec(limpio);
+  // Si no encaja, no se entiende.
+  if (!partes) return null;
+  // Día y mes.
+  const dia = Number(partes[1]);
+  const mes = Number(partes[2]);
+  // Año: el escrito (con 2 cifras se entiende 20xx) o el deducido.
+  let anio = partes[3] ? Number(partes[3].length === 2 ? `20${partes[3]}` : partes[3]) : referencia.getFullYear();
+  // Fecha local.
+  let fecha = new Date(anio, mes - 1, dia);
+  // Día o mes imposibles.
+  if (mes < 1 || mes > 12 || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null;
+  // Sin año escrito y demasiado en el futuro: es del año anterior.
+  if (!partes[3] && (fecha.getTime() - referencia.getTime()) / 864e5 > 62) {
+    // Restamos un año.
+    anio -= 1;
+    fecha = new Date(anio, mes - 1, dia);
+  }
+  // Devolvemos en formato ISO.
+  return fechaIso(fecha);
+}
+
+// Días que han pasado desde la fecha de entrada (null si no tiene fecha).
+export function diasDesdeEntrada(coche: Pick<Coche, 'fechaEntrada'>, referencia: Date = hoy()): number | null {
+  // Leemos la fecha.
+  const fecha = leerFechaIso(coche.fechaEntrada);
+  // Sin fecha, no hay días.
+  if (!fecha) return null;
+  // Diferencia en días (redondeada por los cambios de hora).
+  return Math.round((referencia.getTime() - fecha.getTime()) / 864e5);
+}
+
+// Texto corto con los días: "hoy", "hace 1 día", "hace 5 días".
+export function textoDias(dias: number | null): string {
+  // Sin fecha.
+  if (dias === null) return '';
+  // Hoy (o una fecha futura por error).
+  if (dias <= 0) return 'hoy';
+  // Un día.
+  if (dias === 1) return 'hace 1 día';
+  // Varios días.
+  return `hace ${dias} días`;
+}
+
+// Aviso de la hoja para un coche (las columnas "AVISO TRAS SEMANA" y "AVISO TRAS UN MES").
+export type Aviso = 'sin-fecha' | 'mes' | 'semana' | null;
+
+// Calcula el aviso: sin fecha de entrada, pasado 1 mes (mismo día del mes siguiente) o pasada 1 semana (7 días o más).
+export function avisoCoche(coche: Pick<Coche, 'fechaEntrada'>, referencia: Date = hoy()): Aviso {
+  // Leemos la fecha.
+  const fecha = leerFechaIso(coche.fechaEntrada);
+  // Sin fecha de entrada.
+  if (!fecha) return 'sin-fecha';
+  // Mismo día del mes siguiente (como EDATE en la hoja; si no existe, el último día de ese mes).
+  const unMes = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 1);
+  unMes.setDate(Math.min(fecha.getDate(), new Date(unMes.getFullYear(), unMes.getMonth() + 1, 0).getDate()));
+  // Pasado un mes.
+  if (referencia.getTime() >= unMes.getTime()) return 'mes';
+  // Pasada una semana.
+  if ((diasDesdeEntrada(coche, referencia) ?? 0) >= 7) return 'semana';
+  // Sin aviso.
+  return null;
+}
+
+// Texto de cada aviso.
+export const TEXTO_AVISO: Record<Exclude<Aviso, null>, string> = {
+  'sin-fecha': 'Sin fecha de entrada',
+  mes: 'Pasado 1 mes',
+  semana: 'Pasada 1 semana',
+};
+
+// -----------------------------------------------------------------------------
+// Buscar y ordenar
+// -----------------------------------------------------------------------------
+
+// ¿El coche coincide con lo buscado? Busca en todo: modelo, matrícula, taller, cita, estado, observaciones...
+export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda: string): boolean {
+  // Lo buscado, normalizado y sin espacios.
+  const buscado = normalizar(busqueda).replace(/\s/g, '');
+  // Sin búsqueda, todo coincide.
+  if (!buscado) return true;
+  // Todo el texto del coche junto, sin espacios.
+  const texto = normalizar(
+    [coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, taller?.telefono].join(' '),
+  ).replace(/\s/g, '');
+  // Coincide si contiene lo buscado.
+  return texto.includes(buscado);
+}
+
+// Un grupo de la vista "Por taller": el taller y sus coches.
+export interface GrupoTaller {
+  taller: Taller; // El taller.
+  coches: Coche[]; // Sus coches (ordenados por modelo).
+}
+
+// Orden por fecha de entrada: los más antiguos primero, los que no tienen fecha al final y, a igual fecha, por modelo.
+export function compararPorEntrada(a: Coche, b: Coche): number {
+  // '9999' manda al final los que no tienen fecha.
+  return (a.fechaEntrada || '9999').localeCompare(b.fechaEntrada || '9999') || compararTexto(a.modelo, b.modelo);
+}
+
+// Agrupa los coches por taller, como la hoja: talleres A–Z y, dentro, coches por fecha de entrada.
+// Con búsqueda, solo salen los talleres con coches que coinciden (o cuyo nombre coincide).
+// Sin búsqueda, los talleres sin coches salen solo si se pide (mostrarVacios).
+export function agruparPorTaller(talleres: Taller[], coches: Coche[], busqueda: string, mostrarVacios: boolean): GrupoTaller[] {
+  // Talleres por id, para encontrarlos rápido.
+  const porId = new Map(talleres.map((taller) => [taller.id, taller]));
+  // Coches de cada taller.
+  const grupos = new Map<string, Coche[]>();
+  // Repartimos los coches que coinciden con la búsqueda.
+  for (const coche of coches) {
+    // Si no coincide, lo saltamos.
+    if (!cocheCoincide(coche, porId.get(coche.tallerId), busqueda)) continue;
+    // Lo añadimos a su taller.
+    grupos.set(coche.tallerId, [...(grupos.get(coche.tallerId) ?? []), coche]);
+  }
+  // ¿Hay búsqueda?
+  const hayBusqueda = normalizar(busqueda) !== '';
+  // Talleres que se muestran.
+  const resultado: GrupoTaller[] = [];
+  // Recorremos los talleres en orden alfabético.
+  for (const taller of [...talleres].sort((a, b) => compararTexto(a.nombre, b.nombre))) {
+    // Sus coches, por fecha de entrada (los que llevan más tiempo arriba; sin fecha, al final).
+    const lista = (grupos.get(taller.id) ?? []).sort(compararPorEntrada);
+    // ¿Coincide el nombre o el teléfono del taller con lo buscado?
+    const nombreCoincide = hayBusqueda && normalizar(`${taller.nombre} ${taller.telefono}`).replace(/\s/g, '').includes(normalizar(busqueda).replace(/\s/g, ''));
+    // Decidimos si se muestra.
+    if (lista.length > 0 || nombreCoincide || (!hayBusqueda && mostrarVacios)) resultado.push({ taller, coches: lista });
+  }
+  // Coches cuyo taller ya no existe (no debería pasar, pero así nunca se pierden).
+  const huerfanos = [...grupos.entries()].filter(([id]) => !porId.has(id)).flatMap(([, lista]) => lista);
+  // Si hay, los ponemos al final en un grupo propio.
+  if (huerfanos.length > 0) resultado.push({ taller: { id: '', nombre: '(SIN TALLER)', telefono: '' }, coches: huerfanos });
+  // Resultado.
+  return resultado;
+}
+
+// Ordena los coches por fecha de entrada (los más antiguos primero, los que no tienen fecha al final),
+// como la hoja "POR FECHA".
+export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: string): Coche[] {
+  // Talleres por id.
+  const porId = new Map(talleres.map((taller) => [taller.id, taller]));
+  // Filtramos y ordenamos.
+  return coches
+    .filter((coche) => cocheCoincide(coche, porId.get(coche.tallerId), busqueda))
+    .sort(compararPorEntrada);
+}
+
+// Busca otro coche con la misma matrícula (para avisar de repetidos al apuntar).
+export function buscarMatriculaRepetida(coches: Coche[], matricula: string, idPropio: string | null): Coche | undefined {
+  // Matrícula limpia.
+  const limpia = limpiarMatricula(matricula);
+  // Sin matrícula, no hay repetidos.
+  if (!limpia) return undefined;
+  // El primero que coincida y no sea el propio coche.
+  return coches.find((coche) => coche.id !== idPropio && limpiarMatricula(coche.matricula) === limpia);
+}
+
+// Crea un identificador único corto.
+export function crearId(prefijo: string): string {
+  // Momento actual y un trozo al azar, en base 36.
+  return `${prefijo}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}

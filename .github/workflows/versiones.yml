@@ -1,0 +1,53 @@
+# =============================================================================
+# REGISTRAR LAS VERSIONES (ETIQUETAS Y RELEASES)
+# -----------------------------------------------------------------------------
+# Cada vez que llega a main un cambio en CHANGELOG.md o en app.json (donde está
+# la versión), GitHub crea la etiqueta vX.Y y la Release de cada versión que
+# aún no la tenga, con sus notas del CHANGELOG y el enlace para comparar con la
+# anterior. Así cada versión queda guardada por separado, sin hacer nada a mano.
+# El trabajo lo hace .github/versiones/registrar-versiones.mjs. Nunca borra nada.
+# =============================================================================
+
+# Nombre que aparece en la pestaña "Actions" de GitHub.
+name: Registrar versiones
+
+# Cuándo se ejecuta.
+on:
+  # Al subir cambios a main que toquen el registro o la versión.
+  push:
+    branches: [main]
+    paths:
+      - CHANGELOG.md
+      - app.json
+  # Y a mano, con el botón "Run workflow" de la pestaña Actions.
+  workflow_dispatch:
+
+# Permisos mínimos por defecto: solo leer el código.
+permissions:
+  contents: read # Leer el código.
+
+# Una ejecución detrás de otra (nunca dos a la vez creando las mismas etiquetas).
+concurrency:
+  group: versiones
+  cancel-in-progress: false
+
+jobs:
+  registrar:
+    runs-on: ubuntu-latest # Ordenador Linux de GitHub.
+    permissions:
+      contents: write # Crear etiquetas y Releases (solo este trabajo, y nunca en propuestas de cambio).
+    steps:
+      # Descarga el código de main (sin guardar la credencial de GitHub en el disco).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Node.js para ejecutar el script.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Crea lo que falte (la herramienta "gh" ya viene instalada en el ordenador de GitHub).
+      - run: node .github/versiones/registrar-versiones.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Credencial temporal de esta ejecución.
+          REPO: ${{ github.repository }} # "dueño/repositorio".
+          COMMIT: ${{ github.sha }} # Commit recién fusionado en main.

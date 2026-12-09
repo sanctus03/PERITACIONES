@@ -1,0 +1,42 @@
+# =============================================================================
+# DEPENDABOT: AVISOS Y ARREGLOS DE SEGURIDAD DE LAS LIBRERÍAS
+# -----------------------------------------------------------------------------
+# Dependabot es un robot de GitHub que vigila las librerías que usa la app.
+# Cuando se descubre un fallo de seguridad en alguna, abre una propuesta de
+# cambio (pull request) con la versión arreglada para que solo tengas que
+# revisarla y aceptarla.
+#
+# - npm (librerías de la app): SOLO arreglos de seguridad. Las actualizaciones
+#   normales de Expo deben hacerse juntas y a mano (npx expo install --fix),
+#   porque las versiones de Expo tienen que encajar entre sí.
+# - GitHub Actions (los pasos de publicación): una propuesta al mes con todo.
+#
+# Para que los arreglos de seguridad lleguen solos hay que activar
+# "Dependabot security updates" en Settings → Code security (ver
+# docs/seguridad/README.md).
+# =============================================================================
+
+# Versión del formato de este archivo.
+version: 2
+# Qué vigila Dependabot.
+updates:
+  # Librerías de la app (package.json / package-lock.json).
+  - package-ecosystem: npm
+    # Carpeta donde está package.json.
+    directory: /
+    # Se revisa cada semana.
+    schedule:
+      interval: weekly
+    # 0 = ninguna actualización "normal"; los arreglos de seguridad sí llegan (no cuentan en este límite).
+    open-pull-requests-limit: 0
+  # Acciones de GitHub usadas en .github/workflows.
+  - package-ecosystem: github-actions
+    # Carpeta raíz (Dependabot busca solo en .github/workflows).
+    directory: /
+    # Se revisa una vez al mes.
+    schedule:
+      interval: monthly
+    # Todas las actualizaciones en una sola propuesta.
+    groups:
+      acciones:
+        patterns: ['*']

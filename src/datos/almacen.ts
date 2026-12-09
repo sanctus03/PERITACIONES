@@ -1,0 +1,169 @@
+// =============================================================================
+// ALMACÉN DE DATOS (ESTADO GLOBAL DE LA APP)
+// -----------------------------------------------------------------------------
+// Aquí viven TODOS los datos: talleres y coches. Cualquier pantalla puede
+// leerlos y cambiarlos con las "acciones" de abajo.
+//
+// Usamos "zustand" para el estado y su complemento "persist" para que los
+// datos se guarden solos en el propio dispositivo (AsyncStorage; en el
+// navegador, su almacenamiento local). Los datos NO salen del dispositivo: no
+// hay servidor. Para pasarlos a otro dispositivo, copia de seguridad.
+//
+// IMPORTANTE: nunca cambies el nombre del almacenamiento (NOMBRE_ALMACEN): los
+// datos guardados dejarían de abrirse.
+// =============================================================================
+
+// AsyncStorage guarda texto en el dispositivo.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+// useSyncExternalStore permite escuchar un valor que vive fuera de React.
+import { useSyncExternalStore } from 'react';
+// create crea el almacén.
+import { create } from 'zustand';
+// persist lo guarda en el dispositivo; createJSONStorage lo convierte en texto.
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+// Utilidades.
+import { crearId, limpiarMatricula, normalizar } from './calculos';
+// Tipos.
+import type { Coche, Datos, Taller } from './tipos';
+
+// Nombre con el que se guardan los datos. NO CAMBIAR.
+export const NOMBRE_ALMACEN = 'coches-para-cerrar-datos';
+
+// Datos de un coche nuevo o editado (sin id ni fecha de alta: los pone el almacén).
+export type DatosCoche = Omit<Coche, 'id' | 'creado'>;
+
+// Todo lo que ofrece el almacén.
+interface Almacen extends Datos {
+  // Crea o cambia un taller. Devuelve su id. Lanza un error si ya hay otro con el mismo nombre.
+  guardarTaller: (datos: Omit<Taller, 'id'>, id?: string) => string;
+  // Borra un taller sin coches. Lanza un error si aún tiene coches.
+  borrarTaller: (id: string) => Taller;
+  // Vuelve a poner un taller borrado (deshacer).
+  restaurarTaller: (taller: Taller) => void;
+  // Crea o cambia un coche. Devuelve su id.
+  guardarCoche: (datos: DatosCoche, id?: string) => string;
+  // Cierra (quita de la lista) un coche. Devuelve el coche para poder deshacer.
+  cerrarCoche: (id: string) => Coche | undefined;
+  // Vuelve a poner un coche cerrado (deshacer).
+  restaurarCoche: (coche: Coche) => void;
+  // Sustituye todos los datos (al recuperar una copia).
+  reemplazarTodo: (datos: Datos) => void;
+}
+
+// Limpia los datos de un taller (mayúsculas en el nombre, espacios sobrantes fuera).
+function limpiarTaller(datos: Omit<Taller, 'id'>): Omit<Taller, 'id'> {
+  // Nombre en mayúsculas y teléfono tal cual (sin espacios a los lados).
+  return { nombre: datos.nombre.trim().replace(/\s+/g, ' ').toUpperCase(), telefono: datos.telefono.trim() };
+}
+
+// Limpia los datos de un coche.
+function limpiarCoche(datos: DatosCoche): DatosCoche {
+  // Mayúsculas como en la hoja; las observaciones se dejan como se escriban.
+  return {
+    tallerId: datos.tallerId,
+    modelo: datos.modelo.trim().replace(/\s+/g, ' ').toUpperCase(),
+    matricula: limpiarMatricula(datos.matricula),
+    taxiDiaLibre: datos.taxiDiaLibre.trim().toUpperCase(),
+    fechaEntrada: datos.fechaEntrada,
+    fechaCita: datos.fechaCita.trim().toUpperCase(),
+    estado: datos.estado.trim().toUpperCase(),
+    observaciones: datos.observaciones.trim(),
+  };
+}
+
+// Crea el almacén (exportado para las pruebas, que crean uno limpio cada vez).
+export const useAlmacen = create<Almacen>()(
+  persist(
+    (set, get) => ({
+      // Sin datos al empezar.
+      talleres: [],
+      coches: [],
+
+      guardarTaller: (datos, id) => {
+        // Datos limpios.
+        const limpio = limpiarTaller(datos);
+        // Sin nombre no se puede.
+        if (!limpio.nombre) throw new Error('Escribe el nombre del taller.');
+        // Otro taller con el mismo nombre (sin contar acentos).
+        if (get().talleres.some((t) => t.id !== id && normalizar(t.nombre) === normalizar(limpio.nombre))) {
+          throw new Error('Ya hay un taller con ese nombre.');
+        }
+        // Id: el que tenía o uno nuevo.
+        const idFinal = id ?? crearId('t');
+        // Sustituimos o añadimos.
+        set((estado) => ({
+          talleres: id ? estado.talleres.map((t) => (t.id === id ? { id, ...limpio } : t)) : [...estado.talleres, { id: idFinal, ...limpio }],
+        }));
+        // Devolvemos el id.
+        return idFinal;
+      },
+
+      borrarTaller: (id) => {
+        // Coches del taller.
+        const coches = get().coches.filter((c) => c.tallerId === id).length;
+        // Con coches no se borra (se perderían).
+        if (coches > 0) throw new Error(`Este taller tiene ${coches} ${coches === 1 ? 'coche' : 'coches'}. Ciérralos o cámbialos de taller antes.`);
+        // El taller.
+        const taller = get().talleres.find((t) => t.id === id);
+        if (!taller) throw new Error('El taller ya no existe.');
+        // Lo quitamos.
+        set((estado) => ({ talleres: estado.talleres.filter((t) => t.id !== id) }));
+        // Lo devolvemos para poder deshacer.
+        return taller;
+      },
+
+      restaurarTaller: (taller) => set((estado) => ({ talleres: [...estado.talleres.filter((t) => t.id !== taller.id), taller] })),
+
+      guardarCoche: (datos, id) => {
+        // Datos limpios.
+        const limpio = limpiarCoche(datos);
+        // Comprobaciones mínimas.
+        if (!get().talleres.some((t) => t.id === limpio.tallerId)) throw new Error('Elige el taller.');
+        if (!limpio.modelo && !limpio.matricula) throw new Error('Escribe al menos el modelo o la matrícula.');
+        // Coche anterior (si se edita).
+        const anterior = id ? get().coches.find((c) => c.id === id) : undefined;
+        // Id y fecha de alta.
+        const idFinal = anterior?.id ?? crearId('c');
+        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio };
+        // Sustituimos o añadimos.
+        set((estado) => ({ coches: anterior ? estado.coches.map((c) => (c.id === idFinal ? coche : c)) : [...estado.coches, coche] }));
+        // Devolvemos el id.
+        return idFinal;
+      },
+
+      cerrarCoche: (id) => {
+        // El coche.
+        const coche = get().coches.find((c) => c.id === id);
+        // Lo quitamos.
+        if (coche) set((estado) => ({ coches: estado.coches.filter((c) => c.id !== id) }));
+        // Lo devolvemos para poder deshacer.
+        return coche;
+      },
+
+      restaurarCoche: (coche) => set((estado) => ({ coches: [...estado.coches.filter((c) => c.id !== coche.id), coche] })),
+
+      reemplazarTodo: (datos) => set({ talleres: datos.talleres, coches: datos.coches }),
+    }),
+    {
+      // Nombre del almacenamiento. NO CAMBIAR.
+      name: NOMBRE_ALMACEN,
+      // Dónde se guarda.
+      storage: createJSONStorage(() => AsyncStorage),
+      // Versión del formato de los datos (para futuras migraciones).
+      version: 1,
+      // Solo se guardan los datos, no las funciones.
+      partialize: (estado) => ({ talleres: estado.talleres, coches: estado.coches }),
+    },
+  ),
+);
+
+// Hook que dice si los datos guardados ya se han leído (para no mostrar la lista vacía un instante).
+export function useDatosCargados(): boolean {
+  // Escuchamos el fin de la carga.
+  return useSyncExternalStore(
+    (avisar) => useAlmacen.persist.onFinishHydration(avisar),
+    () => useAlmacen.persist.hasHydrated(),
+    () => useAlmacen.persist.hasHydrated(),
+  );
+}
