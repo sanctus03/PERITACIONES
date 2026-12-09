@@ -6,6 +6,14 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.4.1 · Talleres sin coches visibles
+
+*9 de diciembre de 2026*
+
+- **Los talleres sin coches ya se ven por defecto**, como en la hoja de cálculo (por ejemplo, tras importar una hoja con talleres vacíos). El chip ahora es «Ocultar talleres sin coches»; la preferencia antigua se ignora. Los filtros por aviso siguen ocultándolos.
+
+---
+
 ## 1.4.0 · Borrar datos y botón de taller
 
 *9 de diciembre de 2026*
