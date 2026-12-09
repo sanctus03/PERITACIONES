@@ -145,3 +145,40 @@ describe('taxi en la carátula', () => {
     expect(r.coches[0].modelo).toBe('TAXI TOYOTA COROLLA');
   });
 });
+
+describe('texto libre que menciona al vehículo contrario', () => {
+  // Póliza tras una descripción del siniestro con la frase en medio.
+  function caratulaConRelato(relato: string, uso: string): string[] {
+    return [
+      'EXPEDIENTE: 66666666',
+      'Fecha para peritar: 27/11/2026',
+      'Vehículo a Peritar: 1234-ABC(VA)',
+      'Taller: Taller Relato S.L.',
+      relato,
+      '                                   Póliza',
+      'Matrícula: 1234-ABC',
+      `Uso: ${uso}`,
+      'Vehículo: SKODA OCTAVIA COMBI STYLE 1.5TGI 130 CV (05/2021)',
+      '                        Vehículo Contrario 9999-ZZZ',
+      'Vehículo: OTRO COCHE',
+    ];
+  }
+  const RELATOS = [
+    'Versión del Accidente: El vehículo contrario sale marcha atrás y golpea al asegurado.',
+    'COLISION TRASERA POR PARTE DEL VEHICULO CONTRARIO.',
+    'Versión: cuando el vehículo contrario en una maniobra invade el carril.',
+  ];
+  it.each(RELATOS)('no corta la Póliza: %s', (relato) => {
+    const taxi = interpretarCaratulas(caratulaConRelato(relato, 'TAXI_CONDUCIDO_PROPIETARIO'), REF);
+    expect(taxi.coches[0].modelo).toBe('TAXI SKODA OCTAVIA COMBI STYLE');
+    const particular = interpretarCaratulas(caratulaConRelato(relato, 'PARTICULAR'), REF);
+    expect(particular.coches[0].modelo).toBe('SKODA OCTAVIA COMBI STYLE');
+  });
+  it('la cabecera real sigue ignorando el «Vehículo:» que le sigue', () => {
+    const r = interpretarCaratulas(
+      ['EXPEDIENTE: 77777777', 'Vehículo a Peritar: 1234-ABC(VA)', 'Vehículo: SEAT IBIZA 1.0', ' Vehículo Contrario 9999-ZZZ', 'Vehículo: OTRO COCHE'],
+      REF,
+    );
+    expect(r.coches[0].modelo).toBe('SEAT IBIZA');
+  });
+});

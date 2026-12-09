@@ -128,7 +128,10 @@ export function leerFichas(lineas: string[]): Ficha[] {
       }
     }
     // Entramos en el vehículo contrario: nada de lo que siga es del coche a peritar.
-    if (/Veh.culo Contrario/i.test(linea)) contrario = true;
+    // Solo cuenta la cabecera real: línea que EMPIEZA por «Vehículo Contrario» (V y C mayúsculas).
+    // Si no, el texto libre del siniestro («el vehículo contrario sale marcha atrás...», «POR PARTE
+    // DEL VEHICULO CONTRARIO.») saltaría el «Uso:» y el «Vehículo:» de la Póliza.
+    if (/^\s*Veh.culo Contrario\b/.test(linea)) contrario = true;
     if (contrario) continue;
     // Cada etiqueta, la primera vez que aparece.
     actual.matriculaPeritar ||= RE_A_PERITAR.exec(linea)?.[1] ?? '';
