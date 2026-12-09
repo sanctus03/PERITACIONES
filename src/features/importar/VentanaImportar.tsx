@@ -98,7 +98,7 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
     setMensaje(
       `Añadidos ${r.talleresNuevos} talleres y ${r.cochesAnadidos} coches.` +
         (r.cochesOmitidos > 0 ? ` ${r.cochesOmitidos} coches no se añadieron porque ya estaban en su taller.` : '') +
-        (r.telefonosRellenados > 0 ? ` Se rellenaron ${r.telefonosRellenados} teléfonos.` : ''),
+        (r.telefonosRellenados > 0 ? ` Se completó el teléfono de ${r.telefonosRellenados} ${r.telefonosRellenados === 1 ? 'taller' : 'talleres'}.` : ''),
     );
   };
 

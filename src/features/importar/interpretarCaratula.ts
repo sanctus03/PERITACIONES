@@ -35,7 +35,13 @@ const RE_MATRICULA = new RegExp(String.raw`Matr.cula:\s*${MATRICULA}(?![A-Z0-9])
 const RE_FECHA_PERITAR = /Fecha para peritar:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i;
 const RE_RECEPCION = /F\.?\s*recepci.n:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i;
 const RE_TALLER = /(?:^|\s)Taller:\s*(.+?)(?:\s{3,}|$)/i;
-const RE_TELEFONO = /Tel.fono:\s*(\+?\d(?:\d| (?=\d)){5,})/i;
+// Etiquetas de teléfono del bloque del taller: «Teléfono:», «Tlf:», «Telf.:», «Tef. VideoPerit:»...
+// Tras la etiqueta, uno o varios números separados por «/» o «//» (puede ir vacía).
+const RE_ETIQUETA_TEL = /\b(?:Tel[eé.]?fono|Telf?|Tef|Tlf)\.?\s*(?:Video\s*Perit\w*\.?)?\s*:\s*((?:\+?\d(?:[\d ]|\/{1,2}(?=\s*\d))*)?)/gi;
+// Línea que solo trae números separados por «/» (el teléfono suelto en su propia línea).
+const RE_LINEA_NUMEROS = /^\s*\+?\d[\d ]*(?:\s*\/+\s*\+?\d[\d ]*)*\s*$/;
+// Fin del bloque del taller: precio hora, observaciones, descuentos o la sección siguiente.
+const RE_FIN_TALLER = /Precio\s*Hora|Observaciones:|Descuentos?\b|^\s*P.liza\b|Veh.culo|Matr.cula:|F\.\s*siniestro|EXPEDIENTE:/i;
 const RE_USO = /(?:^|\s)Uso:\s*(.+?)(?:\s{3,}|$)/i;
 const RE_MODELO = /(?:^|\s)Veh.culo:\s*(.+?)(?:\s{3,}|$)/i;
 
@@ -108,12 +114,46 @@ function esUsoTaxi(uso: string): boolean {
   return /TAXI|SERVICIO PUBLICO/.test(u) && !/VTC|ALQUILER/.test(u);
 }
 
+// Números de teléfono (9 cifras, con o sin espacios, quizá con +34) de un texto separado por «/».
+function numerosDe(texto: string): string[] {
+  const salida: string[] = [];
+  for (const trozo of texto.split('/')) {
+    const limpio = trozo.trim();
+    const digitos = limpio.replace(/\D/g, '').replace(/^(?:00)?34(?=\d{9}$)/, '');
+    if (digitos.length === 9) salida.push(limpio);
+  }
+  return salida;
+}
+
+// Teléfonos de una línea del bloque del taller: los de las etiquetas, o la línea entera si solo trae números.
+function telefonosDeLinea(linea: string): string[] {
+  const salida: string[] = [];
+  for (const m of linea.matchAll(RE_ETIQUETA_TEL)) salida.push(...numerosDe(m[1] ?? ''));
+  if (!salida.length && RE_LINEA_NUMEROS.test(linea)) salida.push(...numerosDe(linea));
+  return salida;
+}
+
+// Añade a «actual» (texto «a / b») los números que no estén ya, comparando solo las cifras.
+function anadirTelefonos(actual: string, nuevos: string[]): string {
+  const lista = actual ? actual.split(' / ') : [];
+  const cifras = new Set(lista.map((n) => n.replace(/\D/g, '')));
+  for (const n of nuevos) {
+    const c = n.replace(/\D/g, '');
+    if (cifras.has(c)) continue;
+    cifras.add(c);
+    lista.push(n);
+  }
+  return lista.join(' / ');
+}
+
 // Reparte las líneas en fichas (una por carátula) y lee cada etiqueta.
 export function leerFichas(lineas: string[]): Ficha[] {
   const fichas: Ficha[] = [];
   let actual: Ficha | null = null;
   // ¿Estamos en la sección «Vehículo Contrario»? (se ignora hasta la carátula siguiente).
   let contrario = false;
+  // ¿Estamos en el bloque del taller? (desde «Taller:» hasta «Precio Hora» u otra sección).
+  let enTaller = false;
   for (const linea of lineas) {
     // Una carátula nueva empieza en «EXPEDIENTE:» (o en un segundo «Vehículo a Peritar» sin expediente).
     const expediente = RE_EXPEDIENTE.exec(linea)?.[1];
@@ -125,6 +165,7 @@ export function leerFichas(lineas: string[]): Ficha[] {
         actual.expediente = expediente ?? '';
         fichas.push(actual);
         contrario = false;
+        enTaller = false;
       }
     }
     // Entramos en el vehículo contrario: nada de lo que siga es del coche a peritar.
@@ -141,11 +182,23 @@ export function leerFichas(lineas: string[]): Ficha[] {
     // Taxi: «Uso:» de la póliza.
     if (!actual.taxi && esUsoTaxi(RE_USO.exec(linea)?.[1] ?? '')) actual.taxi = true;
     // El taller, y su teléfono en la línea de «Dirección:» (el del asegurado va en otra línea).
+    let esLineaTaller = false;
     if (!actual.taller) {
       const t = RE_TALLER.exec(linea)?.[1];
-      if (t) actual.taller = limpiarTallerCaratula(t);
+      if (t) {
+        actual.taller = limpiarTallerCaratula(t);
+        esLineaTaller = true;
+        enTaller = true;
+      }
     }
-    if (!actual.telefono && /Direcci.n:/i.test(linea) && !/Asegurado/i.test(linea)) actual.telefono = RE_TELEFONO.exec(linea)?.[1]?.trim() ?? '';
+    // Teléfonos del taller («Teléfono:» y «Tef. VideoPerit:»): solo dentro de su bloque, nunca los del asegurado.
+    // Fuera del bloque se mantiene lo de antes: el de la línea de «Dirección:».
+    if (enTaller && !esLineaTaller) {
+      if (RE_FIN_TALLER.test(linea)) enTaller = false;
+      else if (!/Asegurado/i.test(linea)) actual.telefono = anadirTelefonos(actual.telefono, telefonosDeLinea(linea));
+    } else if (!enTaller && !actual.telefono && /Direcci.n:/i.test(linea) && !/Asegurado/i.test(linea)) {
+      actual.telefono = anadirTelefonos('', telefonosDeLinea(linea));
+    }
     // El modelo, de «Vehículo:» (no de «Daños Vehículo:»).
     if (!actual.modelo && !/Da.os\s+Veh.culo:/i.test(linea)) {
       const m = RE_MODELO.exec(linea)?.[1];
@@ -199,7 +252,7 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       taller = { id: crearId('t'), nombre, telefono: f.telefono };
       porNombre.set(nombre, taller);
       talleres.push(taller);
-    } else if (!taller.telefono && f.telefono) taller.telefono = f.telefono;
+    } else if (f.telefono) taller.telefono = anadirTelefonos(taller.telefono, f.telefono.split(' / '));
     const coche: Coche = {
       id: crearId('c'),
       tallerId: taller.id,
