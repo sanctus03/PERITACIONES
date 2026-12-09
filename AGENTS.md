@@ -1,4 +1,4 @@
-# Reglas del proyecto «Coches para cerrar»
+# Reglas del proyecto «PERITAR» (coches para cerrar)
 
 App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálculo «COCHES PARA CERRAR»: coches pendientes de cerrar, agrupados por taller.
 

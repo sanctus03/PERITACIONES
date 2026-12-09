@@ -1,8 +1,9 @@
 // =============================================================================
-// PANTALLA ÚNICA: COCHES PARA CERRAR
+// PANTALLA ÚNICA: PERITAR (coches para cerrar)
 // -----------------------------------------------------------------------------
-// Barra superior (título, total, buscador, "+ Coche", "Datos"), selector de
-// vista (Por taller / Por fecha) y la lista. Desde aquí se abren los
+// Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
+// selector de vista Por taller / Por fecha) y debajo la lista, que es lo único
+// que se desplaza. Tocar "+1 semana" o "+1 mes" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo.
@@ -11,13 +12,15 @@
 // Almacenamiento de preferencias.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 // Estado y efectos.
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 // Zona segura.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Datos.
 import { useAlmacen, useDatosCargados } from '@/datos/almacen';
+import { calcularTotales, filtrarPorAviso, type FiltroAviso } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes y tema.
 import { Boton, Chip } from '@/compartido/componentes';
@@ -42,6 +45,47 @@ interface Deshacer {
   accion: () => void; // Cómo se deshace.
 }
 
+// Ficha de totales: número grande y nombre debajo. Con onPress es un filtro (se marca al activarlo).
+function Ficha({ valor, texto, etiqueta, color, suave, activa, onPress }: {
+  valor: number; // Número que se ve.
+  texto: string; // Nombre corto debajo.
+  etiqueta: string; // Frase para lectores de pantalla.
+  color?: string; // Color del número (naranja/rojo en los avisos con coches).
+  suave?: string; // Fondo suave cuando hay coches con ese aviso.
+  activa?: boolean; // ¿Filtro activo?
+  onPress?: () => void; // Si hay, la ficha se puede tocar.
+}) {
+  // Colores.
+  const { colores } = useTema();
+  // Solo se colorea si hay algo que avisar.
+  const destacada = !!color && valor > 0;
+  // Contenido.
+  const contenido = (
+    <>
+      <Text style={[estilos.valorFicha, { color: destacada ? color : colores.texto }]}>{valor}</Text>
+      <Text style={[estilos.textoFicha, { color: destacada ? color : colores.textoSecundario }]} numberOfLines={1}>
+        {texto}
+      </Text>
+    </>
+  );
+  // Estilo común (el borde siempre existe para que no salte al activarse).
+  const base = [estilos.ficha, { backgroundColor: destacada ? suave : colores.tarjeta, borderColor: activa ? color : 'transparent' }];
+  // Sin onPress: solo informa.
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={etiqueta} style={base}>
+        {contenido}
+      </View>
+    );
+  }
+  // Con onPress: es un botón.
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityHint="Toca para filtrar la lista" accessibilityState={{ selected: !!activa }} onPress={onPress} style={base}>
+      {contenido}
+    </Pressable>
+  );
+}
+
 // Pantalla.
 export default function Pantalla() {
   // Colores y medidas.
@@ -49,6 +93,8 @@ export default function Pantalla() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const tabla = width >= ANCHO_TABLA;
+  // Móvil: botón redondo "+" y botones compactos.
+  const movil = width < 600;
   // Datos.
   const cargados = useDatosCargados();
   const talleres = useAlmacen((s) => s.talleres);
@@ -60,6 +106,8 @@ export default function Pantalla() {
   const [busqueda, setBusqueda] = useState('');
   const [vista, setVista] = useState<Vista>('taller');
   const [verVacios, setVerVacios] = useState(false);
+  // Filtro por aviso (se activa tocando "+1 semana" o "+1 mes").
+  const [filtro, setFiltro] = useState<FiltroAviso>(null);
   // Ventanas abiertas.
   const [cocheAbierto, setCocheAbierto] = useState(false);
   const [idCoche, setIdCoche] = useState<string | null>(null);
@@ -103,6 +151,13 @@ export default function Pantalla() {
     // Si cambia el aviso, lo cancelamos.
     return () => clearTimeout(temporizador);
   }, [deshacer]);
+
+  // Totales siempre al día: se recalculan con los coches guardados (no se escriben a mano).
+  const totales = useMemo(() => calcularTotales(coches), [coches]);
+  // Coches que pasan el filtro por aviso (el buscador se aplica después, dentro de las vistas).
+  const cochesVisibles = useMemo(() => filtrarPorAviso(coches, filtro), [coches, filtro]);
+  // Tocar una ficha activa su filtro; tocarla otra vez lo quita.
+  const alternarFiltro = (nuevo: Exclude<FiltroAviso, null>) => setFiltro((actual) => (actual === nuevo ? null : nuevo));
 
   // Abre un coche nuevo (con taller opcional).
   const nuevoCoche = useCallback((tallerId: string | null = null) => {
@@ -158,9 +213,10 @@ export default function Pantalla() {
   // Propiedades comunes de las vistas.
   const propiedades = {
     talleres,
-    coches,
+    coches: cochesVisibles,
     busqueda,
     tabla,
+    filtro,
     onAbrirCoche: (id: string) => {
       setIdCoche(id);
       setTallerInicial(null);
@@ -171,20 +227,73 @@ export default function Pantalla() {
   // Dibujo.
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.fondo, paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={[estilos.contenido, { paddingBottom: 120 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+      {/* Cabecera fija: no se mueve al desplazar la lista (título, totales, buscador y vista). */}
+      <View style={[estilos.cabecera, { backgroundColor: colores.fondo, borderBottomColor: colores.separador }]}>
         <View style={estilos.columna}>
-          {/* Barra superior. */}
+          {/* Título y botones. */}
           <View style={estilos.barra}>
             <View style={estilos.titulo}>
-              <Text style={[estilos.textoTitulo, { color: colores.texto }]} accessibilityRole="header">
-                Coches para cerrar
+              <Text style={[estilos.textoTitulo, { color: colores.primario }]} accessibilityRole="header">
+                PERITAR
               </Text>
-              <View style={[estilos.total, { backgroundColor: colores.banda }]}>
-                <Text style={[estilos.textoTotal, { color: colores.primario }]}>
-                  {coches.length} {coches.length === 1 ? 'coche' : 'coches'}
-                </Text>
-              </View>
+              <Text style={[estilos.subtitulo, { color: colores.textoSecundario }]}>Coches para cerrar</Text>
             </View>
+            <View style={estilos.botones}>
+              {/* En el móvil el "+ Coche" es el botón redondo de abajo. */}
+              {movil ? null : <Boton tipo="primario" icono="add" texto="Coche" etiqueta="Nuevo coche" onPress={() => nuevoCoche()} />}
+              <Boton icono="folder-open-outline" texto="Datos" soloIcono={movil} onPress={() => setDatosAbierto(true)} />
+            </View>
+          </View>
+
+          {/* Totales automáticos (se calculan solos con los coches guardados). */}
+          <View style={estilos.fichas}>
+            <Ficha valor={totales.coches} texto="Coches" etiqueta={`${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} en total`} />
+            <Ficha
+              valor={totales.semana}
+              texto="+1 semana"
+              etiqueta={`${totales.semana} con más de una semana`}
+              color={colores.aviso}
+              suave={colores.avisoSuave}
+              activa={filtro === 'semana'}
+              onPress={() => alternarFiltro('semana')}
+            />
+            <Ficha
+              valor={totales.mes}
+              texto="+1 mes"
+              etiqueta={`${totales.mes} con más de un mes`}
+              color={colores.grave}
+              suave={colores.graveSuave}
+              activa={filtro === 'mes'}
+              onPress={() => alternarFiltro('mes')}
+            />
+            <Ficha valor={totales.talleres} texto="Talleres" etiqueta={`${totales.talleres} talleres con coches`} />
+          </View>
+          {/* Filtro activo y coches sin fecha (solo si hay algo que decir). */}
+          {filtro || totales.sinFecha > 0 ? (
+            <View style={estilos.avisos}>
+              {filtro ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Quitar filtro"
+                  onPress={() => setFiltro(null)}
+                  style={[estilos.quitarFiltro, { backgroundColor: colores.primario }]}
+                >
+                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : '+1 mes'}</Text>
+                  <Ionicons name="close-circle" size={18} color={colores.sobrePrimario} />
+                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Quitar filtro</Text>
+                </Pressable>
+              ) : null}
+              {totales.sinFecha > 0 ? (
+                <Text style={[estilos.sinFecha, { color: colores.grave }]}>
+                  {totales.sinFecha} sin fecha de entrada
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* Buscador con lupa y botón para borrar. */}
+          <View style={[estilos.cajaBusqueda, { backgroundColor: colores.tarjeta }]}>
+            <Ionicons name="search" size={20} color={colores.textoSecundario} style={estilos.lupa} />
             <TextInput
               ref={refBusqueda}
               accessibilityLabel="Buscar"
@@ -193,12 +302,13 @@ export default function Pantalla() {
               placeholder="Buscar matrícula, modelo, taller…"
               placeholderTextColor={colores.textoSecundario}
               autoCorrect={false}
-              style={[estilos.busqueda, { backgroundColor: colores.tarjeta, color: colores.texto }]}
+              style={[estilos.busqueda, { color: colores.texto }]}
             />
-            <View style={estilos.botones}>
-              <Boton tipo="primario" texto="+ Coche" onPress={() => nuevoCoche()} />
-              <Boton texto="Datos" onPress={() => setDatosAbierto(true)} />
-            </View>
+            {busqueda ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Borrar búsqueda" onPress={() => setBusqueda('')} style={estilos.borrar}>
+                <Ionicons name="close-circle" size={20} color={colores.textoSecundario} />
+              </Pressable>
+            ) : null}
           </View>
 
           {/* Selector de vista. */}
@@ -215,7 +325,7 @@ export default function Pantalla() {
                   }}
                   style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
                 >
-                  <Text style={{ color: colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
+                  <Text style={{ color: vista === opcion ? colores.primario : colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
                     {opcion === 'taller' ? 'Por taller' : 'Por fecha'}
                   </Text>
                 </Pressable>
@@ -232,17 +342,25 @@ export default function Pantalla() {
               />
             ) : null}
           </View>
+        </View>
+      </View>
 
-          {/* Lista. */}
+      {/* Lista (esto es lo único que se desplaza). */}
+      <ScrollView contentContainerStyle={[estilos.contenido, { paddingBottom: 120 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+        <View style={estilos.columna}>
           {talleres.length === 0 ? (
-            <Text style={[estilos.vacio, { color: colores.textoSecundario }]}>
-              Todavía no hay talleres. Pulsa «+ Coche» para apuntar el primer coche (puedes crear el taller desde el propio formulario) o recupera una
-              copia de seguridad desde «Datos».
-            </Text>
+            <View style={estilos.vacioCaja}>
+              <Ionicons name="car-outline" size={48} color={colores.textoSecundario} />
+              <Text style={[estilos.vacio, { color: colores.texto, fontWeight: '700', fontSize: 18 }]}>Empieza apuntando un coche</Text>
+              <Text style={[estilos.vacio, { color: colores.textoSecundario }]}>
+                Pulsa «+ Coche»: puedes crear el taller desde el propio formulario. Si ya tienes una copia o una hoja de cálculo, ábrela desde «Datos».
+              </Text>
+              <Boton tipo="primario" icono="add" texto="Apuntar el primer coche" onPress={() => nuevoCoche()} />
+            </View>
           ) : vista === 'taller' ? (
             <VistaPorTaller
               {...propiedades}
-              mostrarVacios={verVacios}
+              mostrarVacios={verVacios && !filtro}
               onEditarTaller={(id) => {
                 setIdTaller(id);
                 setTallerAbierto(true);
@@ -255,9 +373,24 @@ export default function Pantalla() {
         </View>
       </ScrollView>
 
+      {/* Botón redondo "+" para un coche nuevo (solo en el móvil). */}
+      {movil ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Nuevo coche"
+          onPress={() => nuevoCoche()}
+          style={({ pressed }) => [
+            estilos.flotante,
+            { bottom: ESPACIO.l + insets.bottom, backgroundColor: colores.primario, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Ionicons name="add" size={32} color={colores.sobrePrimario} />
+        </Pressable>
+      ) : null}
+
       {/* Aviso con "Deshacer". */}
       {deshacer ? (
-        <View style={[estilos.aviso, { bottom: ESPACIO.l + insets.bottom, backgroundColor: '#0F1B2D' }]} accessibilityLiveRegion="polite">
+        <View style={[estilos.aviso, { bottom: ESPACIO.l + insets.bottom + (movil ? 68 : 0), backgroundColor: '#0F1B2D' }]} accessibilityLiveRegion="polite">
           <Text style={[estilos.textoAviso, { color: '#FFFFFF' }]}>{deshacer.texto}</Text>
           <Pressable
             accessibilityRole="button"
@@ -297,19 +430,46 @@ export default function Pantalla() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  cabecera: { paddingHorizontal: ESPACIO.m, paddingTop: ESPACIO.s, paddingBottom: ESPACIO.m, borderBottomWidth: StyleSheet.hairlineWidth },
   contenido: { paddingHorizontal: ESPACIO.m, paddingTop: ESPACIO.m },
-  columna: { width: '100%', maxWidth: 1240, alignSelf: 'center', gap: ESPACIO.m },
-  barra: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
-  titulo: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s, flexGrow: 1, flexBasis: '100%', maxWidth: '100%' },
-  textoTitulo: { fontSize: 24, fontWeight: '800' },
-  total: { paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.xs, borderRadius: 14 },
-  textoTotal: { fontSize: 14, fontWeight: '700' },
-  busqueda: { flexGrow: 1, flexBasis: 260, minHeight: 44, borderRadius: RADIO.s, paddingHorizontal: ESPACIO.m, fontSize: 16 },
+  columna: { width: '100%', maxWidth: 1240, alignSelf: 'center', gap: ESPACIO.s },
+  barra: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: ESPACIO.s },
+  titulo: { flexShrink: 1 },
+  textoTitulo: { fontSize: 26, fontWeight: '800', letterSpacing: 1.5, lineHeight: 30 },
+  subtitulo: { fontSize: 12, fontWeight: '500' },
   botones: { flexDirection: 'row', gap: ESPACIO.s },
+  fichas: { flexDirection: 'row', gap: ESPACIO.s },
+  ficha: { flex: 1, minWidth: 0, minHeight: 56, borderRadius: RADIO.m, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingVertical: ESPACIO.xs },
+  valorFicha: { fontSize: 22, fontWeight: '800', lineHeight: 26 },
+  textoFicha: { fontSize: 12, fontWeight: '600' },
+  avisos: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
+  quitarFiltro: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: ESPACIO.m, borderRadius: 22 },
+  textoQuitar: { fontSize: 14, fontWeight: '600' },
+  sinFecha: { fontSize: 13, fontWeight: '600' },
+  cajaBusqueda: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: RADIO.m },
+  lupa: { marginLeft: ESPACIO.m },
+  busqueda: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: ESPACIO.s, fontSize: 16 },
+  borrar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   selector: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
   segmentos: { flexDirection: 'row', borderRadius: RADIO.s, padding: 3 },
-  segmento: { minHeight: 36, paddingHorizontal: ESPACIO.l, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  vacio: { textAlign: 'center', padding: ESPACIO.xl, fontSize: 15, lineHeight: 22 },
+  segmento: { minHeight: 38, paddingHorizontal: ESPACIO.l, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  vacioCaja: { alignItems: 'center', gap: ESPACIO.m, paddingVertical: ESPACIO.xl * 2, paddingHorizontal: ESPACIO.l },
+  vacio: { textAlign: 'center', fontSize: 15, lineHeight: 22 },
+  flotante: {
+    position: 'absolute',
+    right: ESPACIO.l,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Sombra suave (en la web se traduce a box-shadow).
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
   aviso: {
     position: 'absolute',
     alignSelf: 'center',

@@ -1,8 +1,23 @@
 # Registro de versiones
 
-Todas las versiones de **Coches para cerrar**, de la más nueva a la más antigua. Cada una tiene su página en [Releases](https://github.com/sanctus03/PERITACIONES/releases).
+Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una tiene su página en [Releases](https://github.com/sanctus03/PERITACIONES/releases).
 
 > **Cómo se añade una versión nueva**: se sube `version` en `app.json` y `package.json` y se añade su apartado al principio de este archivo, con el mismo formato. Al fusionar en `main`, GitHub crea la etiqueta `vX.Y.Z` y su *Release* con estas notas.
+
+---
+
+## 1.1.0 · PERITAR: importar desde Excel, ODS, CSV o PDF y nueva interfaz
+
+*9 de diciembre de 2026*
+
+- **Importar** (Datos → «Importar Excel, ODS, CSV o PDF»): crea tus talleres y coches desde la hoja de cálculo en `.xlsx`, `.ods` o `.csv`, o desde un PDF de la hoja. Los `.xls` antiguos no se leen: se guardan como `.xlsx`.
+- Entiende la hoja agrupada por talleres (banda con el nombre y el teléfono) y también el CSV plano con columna TALLER, como el que exporta la app.
+- Antes de importar muestra cuántos talleres y coches ha encontrado y los avisos (por ejemplo, fechas que no entiende).
+- **Añadir a mis datos** (une talleres por nombre, rellena teléfonos vacíos y no repite coches con la misma matrícula en el mismo taller) o **Sustituir todos mis datos** (pide confirmar).
+- El archivo se lee en el propio dispositivo; el PDF usa pdf.js incluido en la app, sin servidores externos.
+- **Nuevo nombre: PERITAR** (debajo, pequeño, «Coches para cerrar»). Tus datos y copias de seguridad siguen funcionando igual.
+- **Totales automáticos** arriba: coches, «+1 semana», «+1 mes» y talleres con coches, siempre al día. Tocar «+1 semana» o «+1 mes» filtra la lista (se combina con el buscador); «Quitar filtro» lo deshace.
+- **Interfaz más cuidada**: cabecera fija con título, totales, buscador y vista; buscador con lupa y botón para borrar; barra de color a la izquierda de cada coche con aviso; bandas de taller más claras (nombre en negrita, número de coches y teléfono con icono); botón «+» flotante en el móvil; mensajes de lista vacía más amables.
 
 ---
 

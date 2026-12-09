@@ -94,6 +94,8 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
   // Columnas comunes.
   const estiloTexto = [estilos.texto, { color: colores.texto }];
   const estiloSecundario = [estilos.pequeno, { color: colores.textoSecundario }];
+  // Barra fina de color a la izquierda: naranja (1 semana) o roja (1 mes o sin fecha); sin aviso, transparente.
+  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : 'transparent';
   // Texto de accesibilidad: todo lo importante en una frase.
   const descripcion = `${coche.modelo} ${coche.matricula}${dias !== null ? `, entrada ${textoDias(dias)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}`;
 
@@ -109,7 +111,7 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
         onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
           estilos.fila,
-          { borderTopColor: colores.separador, backgroundColor: pressed || hovered ? colores.relleno : colores.tarjeta },
+          { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: pressed || hovered ? colores.relleno : colores.tarjeta },
         ]}
       >
         <Text style={[estiloTexto, estilos.negrita, { flex: columnas[0][1] }]}>{coche.modelo}</Text>
@@ -139,7 +141,10 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
       accessibilityRole="button"
       accessibilityLabel={descripcion}
       onPress={onPress}
-      style={({ pressed }) => [estilos.ficha, { borderTopColor: colores.separador, backgroundColor: pressed ? colores.relleno : colores.tarjeta }]}
+      style={({ pressed }) => [
+        estilos.ficha,
+        { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: pressed ? colores.relleno : colores.tarjeta },
+      ]}
     >
       {/* Primera línea: modelo y matrícula. */}
       <View style={estilos.lineaFicha}>
@@ -168,15 +173,15 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
 
 // Estilos.
 const estilos = StyleSheet.create({
-  fila: { flexDirection: 'row', gap: ESPACIO.m, paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.s, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'flex-start' },
-  cabecera: { paddingVertical: 6 },
+  fila: { flexDirection: 'row', gap: ESPACIO.m, paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.m - 2, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: 4, alignItems: 'flex-start' },
+  cabecera: { paddingVertical: 6, borderLeftColor: 'transparent' },
   textoCabecera: { fontSize: 12, fontWeight: '600' },
   texto: { fontSize: 15 },
   pequeno: { fontSize: 12 },
-  negrita: { fontWeight: '600' },
+  negrita: { fontWeight: '700' },
   matricula: { fontWeight: '700', letterSpacing: 0.5 },
-  ficha: { paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.s, gap: 3, borderTopWidth: StyleSheet.hairlineWidth },
-  lineaFicha: { flexDirection: 'row', gap: ESPACIO.s, alignItems: 'baseline' },
+  ficha: { paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.m - 2, gap: 3, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: 4 },
+  lineaFicha: { flexDirection: 'row', gap: ESPACIO.s, alignItems: 'baseline', justifyContent: 'space-between' },
   flexible: { flex: 1 },
   pastilla: { alignSelf: 'flex-start', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
   textoPastilla: { fontSize: 12, fontWeight: '700' },

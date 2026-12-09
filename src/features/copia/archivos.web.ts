@@ -76,13 +76,49 @@ export function elegirArchivo(): Promise<string | null> {
       // Si no hay ninguno, devolvemos null.
       if (!archivo) return resolver(null);
       // Un archivo más grande que la copia más grande posible no es una copia: no lo leemos (no llenar la memoria).
-      if (archivo.size > TAMANO_MAXIMO_COPIA) return rechazar(new Error('El archivo elegido no es una copia de Coches para cerrar.'));
+      if (archivo.size > TAMANO_MAXIMO_COPIA) return rechazar(new Error('El archivo elegido no es una copia de PERITAR.'));
       // Leemos su contenido como texto y lo devolvemos.
       archivo.text().then(resolver, rechazar);
     });
     // Si el usuario cierra el selector sin elegir, devolvemos null.
     entrada.addEventListener('cancel', () => resolver(null));
     // Abrimos el selector de archivos.
+    entrada.click();
+  });
+}
+
+// Archivo elegido: su nombre y su contenido en bytes.
+export interface ArchivoBinario {
+  nombre: string; // Nombre del archivo.
+  bytes: Uint8Array; // Contenido.
+}
+
+// Tamaño máximo de un archivo para importar (20 MB).
+const TAMANO_MAXIMO_IMPORTAR = 20 * 1024 * 1024;
+
+// Muestra el selector de archivos (con las extensiones indicadas, por ejemplo ".xlsx,.ods") y devuelve
+// el archivo elegido en bytes (o null si el usuario no elige ninguno).
+export function elegirArchivoBinario(accept: string): Promise<ArchivoBinario | null> {
+  // Promesa que se resuelve cuando el usuario elige (o cancela).
+  return new Promise((resolver, rechazar) => {
+    // Campo de archivo invisible.
+    const entrada = document.createElement('input');
+    entrada.type = 'file';
+    // Tipos permitidos.
+    entrada.accept = accept;
+    // Al elegir...
+    entrada.addEventListener('change', () => {
+      // ...tomamos el primero.
+      const archivo = entrada.files?.[0];
+      if (!archivo) return resolver(null);
+      // Demasiado grande: no lo leemos.
+      if (archivo.size > TAMANO_MAXIMO_IMPORTAR) return rechazar(new Error('El archivo es demasiado grande (máximo 20 MB).'));
+      // Leemos sus bytes.
+      archivo.arrayBuffer().then((buffer) => resolver({ nombre: archivo.name, bytes: new Uint8Array(buffer) }), rechazar);
+    });
+    // Si cierra el selector sin elegir, null.
+    entrada.addEventListener('cancel', () => resolver(null));
+    // Abrimos el selector.
     entrada.click();
   });
 }

@@ -79,7 +79,7 @@ for (const version of versiones.reverse()) {
   // Etiqueta.
   const etiqueta = `v${version.numero}`;
   // Título de la Release.
-  const nombre = `Coches para cerrar ${version.titulo}`;
+  const nombre = `PERITAR ${version.titulo}`;
   // Notas con el pie.
   const cuerpo = version.notas + PIE;
   // ¿Es la versión actual?

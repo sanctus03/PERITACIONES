@@ -17,6 +17,8 @@ import { crearCopia, crearCsv, leerCopia, nombreCopia } from '@/datos/copia';
 import type { Datos } from '@/datos/tipos';
 // Archivos (nativo o web).
 import { elegirArchivo, guardarArchivo, PUEDE_RECUPERAR } from './archivos';
+// Ventana para importar desde Excel, ODS, CSV o PDF.
+import { VentanaImportar } from '@/features/importar/VentanaImportar';
 // Componentes y tema.
 import { Boton, Ventana } from '@/compartido/componentes';
 import { ESPACIO, useTema } from '@/compartido/tema';
@@ -44,6 +46,8 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
   const [pendiente, setPendiente] = useState<Datos | null>(null);
   // ¿Se ha pulsado "Sustituir datos" una vez?
   const [confirmar, setConfirmar] = useState(false);
+  // ¿Está abierta la ventana de importar?
+  const [importando, setImportando] = useState(false);
 
   // Al abrir, limpiamos todo.
   useEffect(() => {
@@ -54,6 +58,7 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
     setEsError(false);
     setPendiente(null);
     setConfirmar(false);
+    setImportando(false);
   }, [visible]);
 
   // Muestra un mensaje.
@@ -127,10 +132,12 @@ export function VentanaDatos({ visible, onCerrar, onNuevoTaller }: Props) {
         <Boton texto="+ Taller nuevo" onPress={onNuevoTaller} />
         <Boton texto="Guardar copia de seguridad" onPress={guardarCopia} />
         {PUEDE_RECUPERAR ? <Boton texto="Recuperar copia" onPress={recuperar} /> : null}
+        {PUEDE_RECUPERAR ? <Boton texto="Importar Excel, ODS, CSV o PDF" onPress={() => setImportando(true)} /> : null}
         <Boton texto="Exportar a Excel (CSV)" onPress={exportar} />
       </View>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
       {pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
+      <VentanaImportar visible={importando} onCerrar={() => setImportando(false)} />
     </Ventana>
   );
 }

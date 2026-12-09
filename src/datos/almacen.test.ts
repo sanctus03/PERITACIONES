@@ -51,3 +51,46 @@ describe('reemplazarTodo', () => {
     expect(useAlmacen.getState().talleres.map((t) => t.id)).toEqual(['x']);
   });
 });
+
+describe('importar', () => {
+  // Datos de un archivo importado.
+  const archivo = {
+    talleres: [
+      { id: 'x1', nombre: 'brasínca', telefono: '+34 111' },
+      { id: 'x2', nombre: 'Autolex', telefono: '' },
+    ],
+    coches: [
+      { id: 'y1', tallerId: 'x1', modelo: 'Seat Ibiza', matricula: '1234 BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y2', tallerId: 'x1', modelo: 'Ford Ka', matricula: '5555XYZ', taxiDiaLibre: '', fechaEntrada: '2026-12-04', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y3', tallerId: 'x2', modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+      { id: 'y4', tallerId: 'x1', modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
+    ],
+  };
+  it('añadir: casa talleres por nombre, rellena teléfono vacío y omite matrículas repetidas en el mismo taller', () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '' });
+    useAlmacen.getState().guardarCoche({ ...base, tallerId: t });
+    const r = useAlmacen.getState().importar(archivo, 'añadir');
+    // Taller nuevo: Autolex. Teléfono rellenado: Brasinca. Coches: Ford Ka y el Ibiza de Autolex; el Ibiza de Brasinca ya estaba (y el repetido del archivo también se omite).
+    expect(r).toEqual({ talleresNuevos: 1, telefonosRellenados: 1, cochesAnadidos: 2, cochesOmitidos: 2 });
+    const { talleres, coches } = useAlmacen.getState();
+    expect(talleres.find((x) => x.id === t)?.telefono).toBe('+34 111');
+    expect(talleres).toHaveLength(2);
+    expect(coches).toHaveLength(3);
+    // Todos los coches apuntan a talleres que existen, con textos en mayúsculas.
+    expect(coches.every((c) => talleres.some((x) => x.id === c.tallerId))).toBe(true);
+    expect(coches.find((c) => c.matricula === '5555XYZ')?.modelo).toBe('FORD KA');
+  });
+  it('añadir no pisa un teléfono que ya había', () => {
+    useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '+34 999' });
+    const r = useAlmacen.getState().importar(archivo, 'añadir');
+    expect(r.telefonosRellenados).toBe(0);
+    expect(useAlmacen.getState().talleres.find((x) => x.nombre === 'BRASINCA')?.telefono).toBe('+34 999');
+  });
+  it('sustituir: deja solo lo importado', () => {
+    useAlmacen.getState().guardarTaller({ nombre: 'Viejo', telefono: '' });
+    const r = useAlmacen.getState().importar(archivo, 'sustituir');
+    expect(r).toEqual({ talleresNuevos: 2, telefonosRellenados: 0, cochesAnadidos: 4, cochesOmitidos: 0 });
+    expect(useAlmacen.getState().talleres.map((x) => x.id)).toEqual(['x1', 'x2']);
+    expect(useAlmacen.getState().coches).toHaveLength(4);
+  });
+});

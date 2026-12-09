@@ -1,6 +1,6 @@
-# Coches para cerrar
+# PERITAR
 
-App web para llevar los **coches pendientes de cerrar**, agrupados por taller. Sustituye a la hoja de cálculo «COCHES PARA CERRAR» con las mismas funciones, en una interfaz escueta y rápida que funciona en el ordenador y en el móvil.
+App web (antes «Coches para cerrar») para llevar los **coches pendientes de cerrar**, agrupados por taller. Sustituye a la hoja de cálculo «COCHES PARA CERRAR» con las mismas funciones, en una interfaz escueta y rápida que funciona en el ordenador y en el móvil.
 
 **Úsala:** <https://sanctus03.github.io/PERITACIONES/> (se publica sola desde `main` con GitHub Pages).
 
@@ -11,6 +11,7 @@ App web para llevar los **coches pendientes de cerrar**, agrupados por taller. S
 - **Avisos** de 1 semana y 1 mes desde la entrada. Sin avisos de citas.
 - Apuntar, editar y cerrar coches (con «Deshacer»); crear, editar y borrar talleres.
 - Buscador, copia de seguridad (guardar/recuperar) y exportar a CSV para Excel.
+- **Importar** talleres y coches desde un archivo Excel (.xlsx), LibreOffice (.ods), CSV o PDF (Datos → Importar), añadiéndolos a los datos o sustituyéndolos.
 
 ## Tus datos
 

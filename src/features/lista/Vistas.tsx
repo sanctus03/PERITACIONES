@@ -10,10 +10,11 @@
 // =============================================================================
 
 // Componentes básicos.
+import { Ionicons } from '@expo/vector-icons';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Cálculos.
-import { agruparPorTaller, ordenarPorFecha } from '@/datos/calculos';
+import { agruparPorTaller, ordenarPorFecha, type FiltroAviso } from '@/datos/calculos';
 // Tipos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes comunes y tema.
@@ -31,14 +32,21 @@ function llamar(telefono: string) {
 }
 
 // Mensaje cuando no hay nada que mostrar.
-function Vacio({ busqueda }: { busqueda: string }) {
+function Vacio({ busqueda, filtro }: { busqueda: string; filtro: FiltroAviso }) {
   // Colores.
   const { colores } = useTema();
+  // Qué decir según el motivo.
+  const texto = busqueda
+    ? 'Nada coincide con la búsqueda.'
+    : filtro
+      ? `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : '1 mes'}. ¡Todo al día!`
+      : 'Aún no hay coches. Pulsa «+ Coche» para apuntar el primero.';
   // Dibujo.
   return (
-    <Text style={[estilos.vacio, { color: colores.textoSecundario }]}>
-      {busqueda ? 'Nada coincide con la búsqueda.' : 'No hay coches. Pulsa «+ Coche» para apuntar el primero.'}
-    </Text>
+    <View style={estilos.vacioCaja}>
+      <Ionicons name={busqueda ? 'search-outline' : filtro ? 'checkmark-circle-outline' : 'car-outline'} size={40} color={colores.textoSecundario} />
+      <Text style={[estilos.vacio, { color: colores.textoSecundario }]}>{texto}</Text>
+    </View>
   );
 }
 
@@ -48,11 +56,12 @@ interface Props {
   coches: Coche[]; // Todos los coches.
   busqueda: string; // Texto del buscador.
   tabla: boolean; // ¿Pantalla ancha?
+  filtro: FiltroAviso; // Filtro por aviso activo (solo para el mensaje de lista vacía).
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
 }
 
 // Vista "Por taller".
-export function VistaPorTaller({ talleres, coches, busqueda, tabla, onAbrirCoche, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
+export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
   mostrarVacios: boolean; // ¿Se ven los talleres sin coches?
   onEditarTaller: (id: string) => void; // Al pulsar "Editar" en un taller.
   onNuevoCoche: (tallerId: string) => void; // Al pulsar "+ Coche" en un taller.
@@ -62,7 +71,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, onAbrirCoche
   // Grupos.
   const grupos = agruparPorTaller(talleres, coches, busqueda, mostrarVacios);
   // Nada que mostrar.
-  if (grupos.length === 0) return <Vacio busqueda={busqueda} />;
+  if (grupos.length === 0) return <Vacio busqueda={busqueda} filtro={filtro} />;
   // Dibujo.
   return (
     <View style={[estilos.lista, { backgroundColor: colores.tarjeta }]}>
@@ -74,11 +83,20 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, onAbrirCoche
             <Text style={[estilos.nombreTaller, { color: colores.texto }]} accessibilityRole="header">
               {taller.nombre}
             </Text>
-            <Text style={[estilos.cuenta, { color: colores.textoSecundario }]}>
-              {suyos.length} {suyos.length === 1 ? 'coche' : 'coches'}
-            </Text>
+            {/* Número de coches, en una insignia pequeña. */}
+            <View style={[estilos.insignia, { backgroundColor: colores.primario }]}>
+              <Text style={[estilos.textoInsignia, { color: colores.sobrePrimario }]} accessibilityLabel={`${suyos.length} ${suyos.length === 1 ? 'coche' : 'coches'}`}>
+                {suyos.length}
+              </Text>
+            </View>
             {taller.telefono ? (
-              <Pressable accessibilityRole="link" accessibilityLabel={`Llamar a ${taller.nombre}, ${taller.telefono}`} onPress={() => llamar(taller.telefono)}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Llamar a ${taller.nombre}, ${taller.telefono}`}
+                onPress={() => llamar(taller.telefono)}
+                style={estilos.llamar}
+              >
+                <Ionicons name="call-outline" size={16} color={colores.primario} />
                 <Text style={[estilos.telefono, { color: colores.primario }]}>{taller.telefono}</Text>
               </Pressable>
             ) : null}
@@ -100,7 +118,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, onAbrirCoche
 }
 
 // Vista "Por fecha".
-export function VistaPorFecha({ talleres, coches, busqueda, tabla, onAbrirCoche }: Props) {
+export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche }: Props) {
   // Colores.
   const { colores } = useTema();
   // Talleres por id.
@@ -108,7 +126,7 @@ export function VistaPorFecha({ talleres, coches, busqueda, tabla, onAbrirCoche 
   // Coches ordenados.
   const lista = ordenarPorFecha(coches, talleres, busqueda);
   // Nada que mostrar.
-  if (lista.length === 0) return <Vacio busqueda={busqueda} />;
+  if (lista.length === 0) return <Vacio busqueda={busqueda} filtro={filtro} />;
   // Dibujo.
   return (
     <View style={[estilos.lista, { backgroundColor: colores.tarjeta }]}>
@@ -139,9 +157,12 @@ const estilos = StyleSheet.create({
     paddingVertical: ESPACIO.s,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  nombreTaller: { fontSize: 15, fontWeight: '700' },
-  cuenta: { fontSize: 13 },
+  nombreTaller: { fontSize: 16, fontWeight: '800', flexShrink: 1 },
+  insignia: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center' },
+  textoInsignia: { fontSize: 13, fontWeight: '700' },
+  llamar: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingRight: ESPACIO.xs },
   telefono: { fontSize: 14, ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : null) } as object,
   accionesBanda: { flexDirection: 'row', gap: ESPACIO.xs, marginLeft: 'auto' },
-  vacio: { textAlign: 'center', padding: ESPACIO.xl, fontSize: 15 },
+  vacioCaja: { alignItems: 'center', gap: ESPACIO.s, paddingVertical: ESPACIO.xl * 2, paddingHorizontal: ESPACIO.l },
+  vacio: { textAlign: 'center', fontSize: 16, lineHeight: 22 },
 });
