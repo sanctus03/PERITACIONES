@@ -1,6 +1,6 @@
 # Registro de versiones
 
-Todas las versiones de **Coches para cerrar**, de la más nueva a la más antigua. Cada una tiene su página en [Releases](https://github.com/sanctus03/Coches_Para_Cerrar/releases).
+Todas las versiones de **Coches para cerrar**, de la más nueva a la más antigua. Cada una tiene su página en [Releases](https://github.com/sanctus03/PERITACIONES/releases).
 
 > **Cómo se añade una versión nueva**: se sube `version` en `app.json` y `package.json` y se añade su apartado al principio de este archivo, con el mismo formato. Al fusionar en `main`, GitHub crea la etiqueta `vX.Y.Z` y su *Release* con estas notas.
 

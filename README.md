@@ -2,7 +2,7 @@
 
 App web para llevar los **coches pendientes de cerrar**, agrupados por taller. Sustituye a la hoja de cálculo «COCHES PARA CERRAR» con las mismas funciones, en una interfaz escueta y rápida que funciona en el ordenador y en el móvil.
 
-**Úsala:** <https://sanctus03.github.io/Coches_Para_Cerrar/> (se publica sola desde `main` con GitHub Pages).
+**Úsala:** <https://sanctus03.github.io/PERITACIONES/> (se publica sola desde `main` con GitHub Pages).
 
 ## Qué hace
 
