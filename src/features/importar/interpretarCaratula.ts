@@ -13,14 +13,14 @@
 //     la línea de «Dirección:»; el del asegurado NO se lee).
 //   - «Vehículo:» de la Póliza → modelo (hasta la primera palabra con cifras).
 //   - «Uso:» de la Póliza → taxi (TAXI, AUTOTAXI, SERVICIO PÚBLICO): el modelo lleva «TAXI »
-//     delante y el día libre sale del nº de licencia (Ordenanza del Taxi de Madrid, art. 37.1 a).
+//     delante. El día libre NO se calcula: se pone a mano.
 // Nunca se leen nombres de personas, datos de la póliza, direcciones ni daños, ni
 // nada de la sección «Vehículo Contrario» (el coche de la otra parte).
 // Todo son funciones puras (sin pdf.js): se prueban con texto inventado.
 // =============================================================================
 
 // Fechas, matrículas y siniestros.
-import { crearId, diaLibreTaxiPorLicencia, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
+import { crearId, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Tipos de página y resultado.
 import type { PaginaPdf } from './interpretarPdf';
@@ -37,8 +37,6 @@ const RE_RECEPCION = /F\.?\s*recepci.n:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i;
 const RE_TALLER = /(?:^|\s)Taller:\s*(.+?)(?:\s{3,}|$)/i;
 const RE_TELEFONO = /Tel.fono:\s*(\+?\d(?:\d| (?=\d)){5,})/i;
 const RE_USO = /(?:^|\s)Uso:\s*(.+?)(?:\s{3,}|$)/i;
-// «Licencia: 12345», «Nº Licencia 12345», «Lic. 12345», «LICENCIA TAXI 12345», «LIC 12345».
-const RE_LICENCIA = /\bLic(?:encia)?\.?\s*(?:de\s+)?(?:taxi\s*)?(?:n[º°o.]*\s*)?:?\s*(\d{2,8})\b|\bN[º°]\s*Lic(?:encia)?\.?\s*(?:taxi\s*)?:?\s*(\d{2,8})\b/i;
 const RE_MODELO = /(?:^|\s)Veh.culo:\s*(.+?)(?:\s{3,}|$)/i;
 
 // Texto de una línea: une sus trozos; un hueco grande entre trozos (otra columna) se marca con 3 espacios.
@@ -79,12 +77,11 @@ interface Ficha {
   telefono: string; // Teléfono del taller.
   modelo: string; // Marca y modelo.
   taxi: boolean; // «Uso:» de la póliza es taxi.
-  licencia: string; // Nº de licencia del taxi (si aparece).
 }
 
 // Ficha vacía.
 function fichaVacia(): Ficha {
-  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false, licencia: '' };
+  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false };
 }
 
 // Nombre de taller: sin paréntesis finales («(Calidad MMT)»), sin S.L./S.A. y en mayúsculas.
@@ -138,9 +135,8 @@ export function leerFichas(lineas: string[]): Ficha[] {
     actual.matriculaPoliza ||= RE_MATRICULA.exec(linea)?.[1] ?? '';
     actual.fechaPeritar ||= RE_FECHA_PERITAR.exec(linea)?.[1] ?? '';
     actual.fechaRecepcion ||= RE_RECEPCION.exec(linea)?.[1] ?? '';
-    // Taxi: «Uso:» de la póliza, y su nº de licencia en cualquier línea de la carátula.
+    // Taxi: «Uso:» de la póliza.
     if (!actual.taxi && esUsoTaxi(RE_USO.exec(linea)?.[1] ?? '')) actual.taxi = true;
-    actual.licencia ||= RE_LICENCIA.exec(linea)?.slice(1).find((x) => x) ?? '';
     // El taller, y su teléfono en la línea de «Dirección:» (el del asegurado va en otra línea).
     if (!actual.taller) {
       const t = RE_TALLER.exec(linea)?.[1];
@@ -191,7 +187,6 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       previo.siniestros = unirSiniestros(previo.siniestros, siniestros);
       if (entrada && (!previo.fechaEntrada || entrada < previo.fechaEntrada)) previo.fechaEntrada = entrada;
       if (!previo.modelo) previo.modelo = modeloDe(f);
-      if (!previo.taxiDiaLibre && f.taxi) previo.taxiDiaLibre = diaLibreTaxiPorLicencia(f.licencia);
       continue;
     }
     // Taller (o «SIN TALLER»), con su teléfono si lo trae.
@@ -202,18 +197,17 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       porNombre.set(nombre, taller);
       talleres.push(taller);
     } else if (!taller.telefono && f.telefono) taller.telefono = f.telefono;
-    if (f.taxi && !f.licencia) avisos.push(`Taxi sin nº de licencia (expediente ${f.expediente || '?'}): pon el día libre a mano`);
     const coche: Coche = {
       id: crearId('c'),
       tallerId: taller.id,
       siniestros,
       modelo: modeloDe(f),
       matricula,
-      taxiDiaLibre: f.taxi ? diaLibreTaxiPorLicencia(f.licencia) : '',
+      taxiDiaLibre: '',
       fechaEntrada: entrada,
       fechaCita: '',
       estado: '',
-      observaciones: f.taxi && f.licencia ? `Licencia ${f.licencia}` : '',
+      observaciones: '',
       creado: ahora,
     };
     coches.push(coche);

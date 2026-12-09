@@ -1,5 +1,4 @@
 // Pruebas de la lectura de carátulas de peritación (texto inventado, con la misma forma que el PDF real).
-import { diaLibreTaxiPorLicencia } from '@/datos/calculos';
 import { esCaratula, interpretarCaratulas, textoDeLinea } from './interpretarCaratula';
 import { interpretarPaginasPdf, type PaginaPdf } from './interpretarPdf';
 
@@ -98,15 +97,15 @@ describe('detección y PDF', () => {
   });
 });
 
-// Carátula de taxi inventada: «Uso» en la Póliza y la licencia en las observaciones.
-function caratulaTaxi(uso: string, extra: string[] = [], contrario: string[] = []): string[] {
+// Carátula de taxi inventada: «Uso» en la Póliza.
+function caratulaTaxi(uso: string, extra: string[] = [], contrario: string[] = [], modelo = 'TOYOTA COROLLA 1.8 HYBRID (05/2020)'): string[] {
   return [
     'EXPEDIENTE: 44444444',
     'Vehículo a Peritar: 5555-KLM(VA)',
     'Taller: Taller Taxi S.L.',
     '                                   Póliza',
     `Uso: ${uso}          Bastidor: ABC123`,
-    'Vehículo: TOYOTA COROLLA 1.8 HYBRID (05/2020)',
+    `Vehículo: ${modelo}`,
     ...extra,
     '                        Vehículo Contrario 9999-ZZZ',
     'Matrícula: 9999-ZZZ',
@@ -120,34 +119,29 @@ describe('taxi en la carátula', () => {
     expect(r.coches[0].modelo).toBe('TOYOTA COROLLA');
     expect(r.coches[0].taxiDiaLibre).toBe('');
   });
-  it('Uso TAXI con licencia 15887: prefijo TAXI y LUNES', () => {
+  it('Uso TAXI: prefijo TAXI y el día libre queda vacío (sin licencia ni aviso)', () => {
     const r = interpretarCaratulas(caratulaTaxi('TAXI', ['Observaciones: Licencia: 15887']), REF);
     expect(r.coches[0].modelo).toBe('TAXI TOYOTA COROLLA');
-    expect(r.coches[0].taxiDiaLibre).toBe('LUNES');
-    expect(r.coches[0].observaciones).toBe('Licencia 15887');
+    expect(r.coches[0].taxiDiaLibre).toBe('');
+    expect(r.coches[0].observaciones).toBe('');
+    expect(r.avisos).toEqual([]);
   });
-  it('licencia acabada en 0 → MARTES; Servicio Público cuenta', () => {
+  it('Servicio Público cuenta como taxi', () => {
     const r = interpretarCaratulas(caratulaTaxi('SERVICIO PÚBLICO', ['Nº Licencia 12340']), REF);
-    expect(r.coches[0].taxiDiaLibre).toBe('MARTES');
+    expect(r.coches[0].modelo).toBe('TAXI TOYOTA COROLLA');
+    expect(r.coches[0].taxiDiaLibre).toBe('');
   });
   it('VTC no es taxi', () => {
     const r = interpretarCaratulas(caratulaTaxi('ALQUILER CON CONDUCTOR VTC', ['Lic. 12345']), REF);
     expect(r.coches[0].modelo).toBe('TOYOTA COROLLA');
-  });
-  it('taxi sin licencia: aviso y día libre vacío', () => {
-    const r = interpretarCaratulas(caratulaTaxi('AUTOTAXI'), REF);
-    expect(r.coches[0].modelo).toBe('TAXI TOYOTA COROLLA');
-    expect(r.coches[0].taxiDiaLibre).toBe('');
-    expect(r.avisos).toContain('Taxi sin nº de licencia (expediente 44444444): pon el día libre a mano');
   });
   it('un TAXI en el Vehículo Contrario no cuenta', () => {
     const r = interpretarCaratulas(caratulaTaxi('PARTICULAR', [], ['Uso: TAXI', 'Licencia: 12345']), REF);
     expect(r.coches[0].modelo).toBe('TOYOTA COROLLA');
     expect(r.coches[0].taxiDiaLibre).toBe('');
   });
-  it('diaLibreTaxiPorLicencia: todas las cifras', () => {
-    const esperado = ['MARTES', 'MIÉRCOLES', 'MIÉRCOLES', 'JUEVES', 'JUEVES', 'VIERNES', 'VIERNES', 'LUNES', 'LUNES', 'MARTES'];
-    esperado.forEach((dia, d) => expect(diaLibreTaxiPorLicencia(`1234${d}`)).toBe(dia));
-    expect(diaLibreTaxiPorLicencia('sin cifras')).toBe('');
+  it('no duplica el prefijo si el modelo ya empieza por TAXI', () => {
+    const r = interpretarCaratulas(caratulaTaxi('TAXI', [], [], 'TAXI TOYOTA COROLLA 1.8'), REF);
+    expect(r.coches[0].modelo).toBe('TAXI TOYOTA COROLLA');
   });
 });
