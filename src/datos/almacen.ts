@@ -37,7 +37,7 @@ export type DatosCoche = Omit<Coche, 'id' | 'creado'>;
 export interface ResultadoImportacion {
   talleresNuevos: number; // Talleres que no estaban y se han creado.
   talleresUnidos: number; // Talleres del archivo que se han unido a uno que ya había (por el nombre exacto o parecido).
-  telefonosRellenados: number; // Talleres que ya estaban y no tenían teléfono: se les ha puesto el del archivo.
+  telefonosRellenados: number; // Talleres que ya estaban y a los que se ha puesto o completado el teléfono con el del archivo.
   cochesAnadidos: number; // Coches apuntados.
   cochesOmitidos: number; // Coches cuya matrícula ya estaba (en cualquier taller) y no se repiten.
 }
@@ -251,10 +251,22 @@ export const useAlmacen = create<Almacen>()(
           const existente = porNombre.get(normalizar(limpio.nombre)) ?? previos.find((t) => t.id === idParecido);
           if (existente) {
             talleresUnidos++;
-            // Sin teléfono y el archivo trae uno: lo rellenamos.
-            if (!existente.telefono && limpio.telefono) {
-              existente.telefono = limpio.telefono;
-              telefonosRellenados++;
+            // El archivo trae teléfonos: se añaden los que el taller no tenga ya (comparando solo las cifras).
+            if (limpio.telefono) {
+              const cifras = (n: string) => n.replace(/\D/g, '');
+              const lista = existente.telefono ? existente.telefono.split(' / ') : [];
+              const vistos = new Set(lista.map(cifras));
+              let anadidos = 0;
+              for (const n of limpio.telefono.split(' / ')) {
+                if (!cifras(n) || vistos.has(cifras(n))) continue;
+                vistos.add(cifras(n));
+                lista.push(n.trim());
+                anadidos++;
+              }
+              if (anadidos) {
+                existente.telefono = lista.join(' / ');
+                telefonosRellenados++;
+              }
             }
             idsTaller.set(importado.id, existente.id);
           } else {

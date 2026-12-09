@@ -182,3 +182,41 @@ describe('texto libre que menciona al vehículo contrario', () => {
     expect(r.coches[0].modelo).toBe('SEAT IBIZA');
   });
 });
+
+// Teléfonos del bloque del taller (números inventados).
+describe('teléfonos del taller', () => {
+  // Carátula mínima con un bloque de taller variable y el asegurado en la Póliza.
+  const caratula = (bloque: string[]) => [
+    'EXPEDIENTE: 44444444',
+    'Vehículo a Peritar: 1234-ABC',
+    'Taller: Taller Prueba Telefonos S.L (Calidad XYZ)',
+    'Dirección: Calle Falsa 3 28700 Ciudad',
+    'Reyes MADRID',
+    ...bloque,
+    'Precio Hora(€): 35.95 Descuento sobre el total(%): 12',
+    '                                   Póliza',
+    'Nombre del Asegurado: PERSONA INVENTADA                      Teléfono:645000009',
+  ];
+  const telefono = (lineas: string[]) => interpretarCaratulas(lineas, REF).talleres[0].telefono;
+
+  it('coge Teléfono y Tef. VideoPerit en la misma línea', () => {
+    expect(telefono(caratula(['Teléfono: 600000001 Tef. VideoPerit: 600000002']))).toBe('600000001 / 600000002');
+  });
+  it('el mismo número dos veces es uno solo', () => {
+    expect(telefono(caratula(['Teléfono: 600000001 Tef. VideoPerit: 600000001']))).toBe('600000001');
+  });
+  it('Teléfono vacío, números en la línea siguiente y VideoPerit después', () => {
+    expect(telefono(caratula(['Teléfono:', '600000001//600000002', 'Tef. VideoPerit: 600000003']))).toBe('600000001 / 600000002 / 600000003');
+  });
+  it('acepta «Telf. videoperit» y números con espacios', () => {
+    expect(telefono(caratula(['TELÉFONO: 600 000 001 telf. videoperit: 600000002']))).toBe('600 000 001 / 600000002');
+  });
+  it('nunca toma el del asegurado ni el precio hora', () => {
+    const t = telefono(caratula(['Teléfono: 600000001']));
+    expect(t).toBe('600000001');
+    expect(t).not.toContain('645000009');
+  });
+  it('sigue cogiendo el de la línea de Dirección', () => {
+    expect(telefono(caratula(['Dirección: Calle 1           Teléfono: 600000001          Tef. VideoPerit: 600000002']))).toBe('600000001 / 600000002');
+  });
+});

@@ -128,6 +128,20 @@ describe('importar', () => {
     expect(coches.every((c) => talleres.some((x) => x.id === c.tallerId))).toBe(true);
     expect(coches.find((c) => c.matricula === '5555XYZ')?.modelo).toBe('FORD KA');
   });
+  it('añadir: completa el teléfono existente con los números que le faltan, sin duplicar', () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '600 000 001' });
+    const dato = (telefono: string) => ({
+      talleres: [{ id: 'x1', nombre: 'Brasinca', telefono }],
+      coches: [{ id: 'y1', tallerId: 'x1', siniestros: [], modelo: '', matricula: '1111AAA', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' }],
+    });
+    const r = useAlmacen.getState().importar(dato('600000001 / 600000002'), 'añadir');
+    expect(r.telefonosRellenados).toBe(1);
+    expect(useAlmacen.getState().talleres.find((x) => x.id === t)?.telefono).toBe('600 000 001 / 600000002');
+    // Otra vez lo mismo: no cambia ni cuenta.
+    const r2 = useAlmacen.getState().importar({ ...dato('600000002 / 600000001'), coches: [{ ...dato('').coches[0], matricula: '2222BBB' }] }, 'añadir');
+    expect(r2.telefonosRellenados).toBe(0);
+    expect(useAlmacen.getState().talleres.find((x) => x.id === t)?.telefono).toBe('600 000 001 / 600000002');
+  });
   describe('matrícula única entre talleres', () => {
     const coche = (id: string, tallerId: string, extra = {}) => ({ ...base, id, tallerId, creado: '', ...extra });
     it('misma matrícula bajo un taller de otro nombre: no duplica, no crea taller, rellena y une siniestros', () => {
@@ -178,11 +192,11 @@ describe('importar', () => {
     expect(coches.find((c) => c.id === a)?.modelo).toBe('SEAT LEON STYLE');
     expect(coches.find((c) => c.id === b)?.modelo).toBe('FORD KA');
   });
-  it('añadir no pisa un teléfono que ya había', () => {
+  it('añadir no pisa un teléfono que ya había: añade el del archivo detrás', () => {
     useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '+34 999' });
     const r = useAlmacen.getState().importar(archivo, 'añadir');
-    expect(r.telefonosRellenados).toBe(0);
-    expect(useAlmacen.getState().talleres.find((x) => x.nombre === 'BRASINCA')?.telefono).toBe('+34 999');
+    expect(r.telefonosRellenados).toBe(1);
+    expect(useAlmacen.getState().talleres.find((x) => x.nombre === 'BRASINCA')?.telefono).toBe('+34 999 / +34 111');
   });
   it('añadir: une talleres de nombre parecido y completa fecha y observaciones del coche que ya estaba', () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'Monte Rally (Pepe)', telefono: '' });
