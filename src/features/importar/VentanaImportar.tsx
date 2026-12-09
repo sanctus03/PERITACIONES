@@ -125,7 +125,8 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
       {leido ? (
         <View style={estilos.botones}>
           <Text style={[estilos.titulo, { color: colores.texto }]}>
-            Encontrados {leido.talleres.length} talleres y {leido.coches.length} coches
+            Encontrados {leido.talleres.length} {leido.talleres.length === 1 ? 'taller' : 'talleres'} y {leido.coches.length} {leido.coches.length === 1 ? 'coche' : 'coches'}
+            {leido.caratulas ? ` (${leido.caratulas} ${leido.caratulas === 1 ? 'carátula' : 'carátulas'})` : ''}
           </Text>
           {leido.agrupados ? (
             <Text style={[estilos.texto, { color: colores.textoSecundario }]}>

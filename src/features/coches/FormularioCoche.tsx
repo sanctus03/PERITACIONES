@@ -18,7 +18,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Almacén y cálculos.
 import { useAlmacen } from '@/datos/almacen';
-import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoSiniestros } from '@/datos/calculos';
+import { buscarMatriculaRepetida, compararTexto, diaLibreTaxiPorLicencia, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoSiniestros } from '@/datos/calculos';
 import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
@@ -55,6 +55,9 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const cerrarCoche = useAlmacen((s) => s.cerrarCoche);
 
   // Campos.
+  // Nº de licencia escrito solo para calcular el día libre (no se guarda).
+  const [licencia, setLicencia] = useState('');
+  const diaLicencia = diaLibreTaxiPorLicencia(licencia);
   const [tallerId, setTallerId] = useState('');
   const [buscaTaller, setBuscaTaller] = useState('');
   const [nuevoTaller, setNuevoTaller] = useState(false);
@@ -88,6 +91,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setMatricula(coche?.matricula ?? '');
     setFecha(coche ? fechaCorta(coche.fechaEntrada) : diaRelativo(0));
     setTaxi(coche?.taxiDiaLibre ?? '');
+    setLicencia('');
     setCita(coche?.fechaCita ?? '');
     setEstado(coche?.estado ?? '');
     setObservaciones(coche?.observaciones ?? '');
@@ -263,6 +267,17 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
             <Chip key={dia} texto={dia.slice(0, 3)} activo={taxi === dia} onPress={() => setTaxi(taxi === dia ? '' : dia)} />
           ))}
         </View>
+        <Campo
+          etiqueta="Nº licencia (calcula el día libre)"
+          value={licencia}
+          onChangeText={(t) => {
+            setLicencia(t);
+            const dia = diaLibreTaxiPorLicencia(t);
+            if (dia) setTaxi(dia);
+          }}
+          keyboardType="number-pad"
+          ayuda={diaLicencia ? `Licencia acabada en ${licencia.replace(/\D/g, '').slice(-1)} → ${diaLicencia}` : undefined}
+        />
       </View>
       <View style={estilos.dosColumnas}>
         <Campo etiqueta="Fecha cita" value={cita} onChangeText={setCita} placeholder="LUNES 14-12, PEND. ACEPTAR FRANQUICIA…" autoCapitalize="characters" />

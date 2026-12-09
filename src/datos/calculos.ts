@@ -12,6 +12,31 @@
 import type { Coche, Taller } from './tipos';
 
 // -----------------------------------------------------------------------------
+// Taxi: día de descanso semanal
+// -----------------------------------------------------------------------------
+
+// Ordenanza del Taxi de Madrid, art. 37.1 a): el descanso semanal de lunes a viernes
+// depende de la ÚLTIMA CIFRA DEL Nº DE LICENCIA del taxi (no de la matrícula).
+export const DIA_LIBRE_TAXI_POR_CIFRA: Readonly<Record<string, string>> = {
+  '7': 'LUNES',
+  '8': 'LUNES',
+  '9': 'MARTES',
+  '0': 'MARTES',
+  '1': 'MIÉRCOLES',
+  '2': 'MIÉRCOLES',
+  '3': 'JUEVES',
+  '4': 'JUEVES',
+  '5': 'VIERNES',
+  '6': 'VIERNES',
+};
+
+// Día libre del taxi según su nº de licencia ('' si no tiene ninguna cifra).
+export function diaLibreTaxiPorLicencia(licencia: string): string {
+  const cifras = licencia.replace(/\D/g, '');
+  return cifras ? (DIA_LIBRE_TAXI_POR_CIFRA[cifras[cifras.length - 1]] ?? '') : '';
+}
+
+// -----------------------------------------------------------------------------
 // Texto
 // -----------------------------------------------------------------------------
 

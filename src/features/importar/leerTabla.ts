@@ -31,6 +31,7 @@ export interface ResultadoImportar {
   avisos: string[]; // Cosas que no se entendieron del todo.
   agrupados?: number; // Encargos que se juntaron con otro del mismo coche y taller (listado de encargos).
   cerrados?: number; // Encargos ya cerrados (con fecha de cierre) que no se importan.
+  caratulas?: number; // Carátulas de peritación leídas (PDF de la aseguradora con una ficha por siniestro).
 }
 
 // Máximo de columnas que miramos (la hoja real tiene 8; el resto es relleno).
@@ -387,11 +388,16 @@ export function limpiarNombreTaller(texto: string): string {
   let nombre = entero.split(',')[0];
   // Prefijos entre paréntesis: «(ig) Car Condal».
   nombre = nombre.replace(/^(\s*\([^)]*\))+\s*/, '');
-  // Formas legales al final (S.L., S.L.U., S.A., SL, SA, S.l...), una o varias veces.
+  // Sin formas legales al final; si no queda nada, el texto entero.
+  return quitarFormaLegal(nombre) || entero;
+}
+
+// Quita las formas legales del final de un nombre (S.L., S.L.U., S.A., SL, SA, S.l...), una o varias veces.
+export function quitarFormaLegal(nombre: string): string {
   const legal = /\s+(S\.?\s?L\.?(\s?U\.?)?|S\.?\s?A\.?)$/i;
-  while (legal.test(nombre)) nombre = nombre.replace(legal, '');
-  // Si no queda nada, el texto entero.
-  return nombre.trim() || entero;
+  let limpio = nombre.trim();
+  while (legal.test(limpio)) limpio = limpio.replace(legal, '');
+  return limpio.trim();
 }
 
 // Teléfono con alternativas («913552475//6 26526599»): el primero completo y, si el resto parece otro número, también.

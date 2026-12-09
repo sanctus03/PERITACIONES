@@ -1,0 +1,223 @@
+// =============================================================================
+// IMPORTAR · CARÁTULAS DE PERITACIÓN (PDF DE LA ASEGURADORA)
+// -----------------------------------------------------------------------------
+// Una carátula es la ficha de un siniestro: un formulario (no una tabla) con
+// «etiqueta: valor» repartidos en varias columnas de la misma línea. Un PDF
+// puede traer varias carátulas seguidas (cada una empieza en «EXPEDIENTE:»).
+// De cada una solo se leen los datos del coche y del taller:
+//   - EXPEDIENTE → número de siniestro.
+//   - Vehículo a Peritar → matrícula (sin el «(VA)» final). Si falta, la
+//     «Matrícula:» de la sección Póliza.
+//   - Fecha para peritar → fecha de entrada (si falta, «F. recepción»).
+//   - Taller → nombre (sin paréntesis ni S.L.) y su teléfono (el «Teléfono:» de
+//     la línea de «Dirección:»; el del asegurado NO se lee).
+//   - «Vehículo:» de la Póliza → modelo (hasta la primera palabra con cifras).
+//   - «Uso:» de la Póliza → taxi (TAXI, AUTOTAXI, SERVICIO PÚBLICO): el modelo lleva «TAXI »
+//     delante y el día libre sale del nº de licencia (Ordenanza del Taxi de Madrid, art. 37.1 a).
+// Nunca se leen nombres de personas, datos de la póliza, direcciones ni daños, ni
+// nada de la sección «Vehículo Contrario» (el coche de la otra parte).
+// Todo son funciones puras (sin pdf.js): se prueban con texto inventado.
+// =============================================================================
+
+// Fechas, matrículas y siniestros.
+import { crearId, diaLibreTaxiPorLicencia, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
+import type { Coche, Taller } from '@/datos/tipos';
+// Tipos de página y resultado.
+import type { PaginaPdf } from './interpretarPdf';
+import { quitarFormaLegal, type ResultadoImportar } from './leerTabla';
+
+// Matrícula española: «1234-ABC» (con o sin guion o espacio) o antigua «M-1234-AB».
+const MATRICULA = String.raw`(\d{4}[- ]?[A-Z]{3}|[A-Z]{1,2}[- ]?\d{4}[- ]?[A-Z]{1,3})`;
+// Etiquetas (el «.» cubre las tildes por si el PDF las trae rotas).
+const RE_EXPEDIENTE = /EXPEDIENTE:\s*(\d+)/i;
+const RE_A_PERITAR = new RegExp(String.raw`Veh.culo a Peritar:\s*${MATRICULA}(?![A-Z0-9])`, 'i');
+const RE_MATRICULA = new RegExp(String.raw`Matr.cula:\s*${MATRICULA}(?![A-Z0-9])`, 'i');
+const RE_FECHA_PERITAR = /Fecha para peritar:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i;
+const RE_RECEPCION = /F\.?\s*recepci.n:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/i;
+const RE_TALLER = /(?:^|\s)Taller:\s*(.+?)(?:\s{3,}|$)/i;
+const RE_TELEFONO = /Tel.fono:\s*(\+?\d(?:\d| (?=\d)){5,})/i;
+const RE_USO = /(?:^|\s)Uso:\s*(.+?)(?:\s{3,}|$)/i;
+// «Licencia: 12345», «Nº Licencia 12345», «Lic. 12345», «LICENCIA TAXI 12345», «LIC 12345».
+const RE_LICENCIA = /\bLic(?:encia)?\.?\s*(?:de\s+)?(?:taxi\s*)?(?:n[º°o.]*\s*)?:?\s*(\d{2,8})\b|\bN[º°]\s*Lic(?:encia)?\.?\s*(?:taxi\s*)?:?\s*(\d{2,8})\b/i;
+const RE_MODELO = /(?:^|\s)Veh.culo:\s*(.+?)(?:\s{3,}|$)/i;
+
+// Texto de una línea: une sus trozos; un hueco grande entre trozos (otra columna) se marca con 3 espacios.
+export function textoDeLinea(trozos: PaginaPdf[number]['trozos']): string {
+  let texto = '';
+  let finAnterior: number | null = null;
+  for (const t of trozos) {
+    if (finAnterior !== null) {
+      const hueco = t.x - finAnterior;
+      if (hueco > 12) texto += '   ';
+      else if (hueco > 1 && !texto.endsWith(' ') && !t.texto.startsWith(' ')) texto += ' ';
+    }
+    texto += t.texto;
+    finAnterior = t.x + t.ancho;
+  }
+  return texto.trim();
+}
+
+// Las líneas de todas las páginas como texto.
+export function lineasDeTexto(paginas: PaginaPdf[]): string[] {
+  return paginas.flatMap((p) => p.map((l) => textoDeLinea(l.trozos))).filter((l) => l !== '');
+}
+
+// ¿Es un PDF de carátulas? (tiene «EXPEDIENTE: n» y «Vehículo a Peritar» o «Peritación»).
+export function esCaratula(lineas: string[]): boolean {
+  const texto = lineas.join('\n');
+  return RE_EXPEDIENTE.test(texto) && /Veh.culo a Peritar|^\s*Peritaci.n\s*$/im.test(texto);
+}
+
+// Lo que se lee de una carátula.
+interface Ficha {
+  expediente: string; // Número de siniestro.
+  matriculaPeritar: string; // Del «Vehículo a Peritar».
+  matriculaPoliza: string; // Del «Matrícula:» de la póliza (por si falta la anterior).
+  fechaPeritar: string; // «Fecha para peritar» (texto).
+  fechaRecepcion: string; // «F. recepción» (texto).
+  taller: string; // Nombre del taller, limpio.
+  telefono: string; // Teléfono del taller.
+  modelo: string; // Marca y modelo.
+  taxi: boolean; // «Uso:» de la póliza es taxi.
+  licencia: string; // Nº de licencia del taxi (si aparece).
+}
+
+// Ficha vacía.
+function fichaVacia(): Ficha {
+  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false, licencia: '' };
+}
+
+// Nombre de taller: sin paréntesis finales («(Calidad MMT)»), sin S.L./S.A. y en mayúsculas.
+function limpiarTallerCaratula(texto: string): string {
+  let nombre = texto.trim().replace(/\s+/g, ' ');
+  // Paréntesis al final, uno o varios.
+  while (/\s*\([^)]*\)$/.test(nombre)) nombre = nombre.replace(/\s*\([^)]*\)$/, '');
+  return quitarFormaLegal(nombre).toUpperCase();
+}
+
+// Modelo: las palabras hasta la primera que lleva alguna cifra («SEAT LEON STYLE 1.6 TDI...» → «SEAT LEON STYLE»).
+function limpiarModelo(texto: string): string {
+  const palabras: string[] = [];
+  for (const palabra of texto.trim().split(/\s+/)) {
+    if (/\d/.test(palabra)) break;
+    palabras.push(palabra);
+  }
+  return palabras.join(' ').toUpperCase();
+}
+
+// ¿El «Uso:» es de taxi? (sin acentos; VTC y alquiler no cuentan).
+function esUsoTaxi(uso: string): boolean {
+  const u = normalizar(uso);
+  return /TAXI|SERVICIO PUBLICO/.test(u) && !/VTC|ALQUILER/.test(u);
+}
+
+// Reparte las líneas en fichas (una por carátula) y lee cada etiqueta.
+export function leerFichas(lineas: string[]): Ficha[] {
+  const fichas: Ficha[] = [];
+  let actual: Ficha | null = null;
+  // ¿Estamos en la sección «Vehículo Contrario»? (se ignora hasta la carátula siguiente).
+  let contrario = false;
+  for (const linea of lineas) {
+    // Una carátula nueva empieza en «EXPEDIENTE:» (o en un segundo «Vehículo a Peritar» sin expediente).
+    const expediente = RE_EXPEDIENTE.exec(linea)?.[1];
+    if (expediente || !actual || (RE_A_PERITAR.test(linea) && actual.matriculaPeritar)) {
+      // Si la ficha actual solo tenía el expediente de otra línea, se sigue con ella.
+      if (expediente && actual && !actual.expediente && fichas[fichas.length - 1] === actual) actual.expediente = expediente;
+      else {
+        actual = fichaVacia();
+        actual.expediente = expediente ?? '';
+        fichas.push(actual);
+        contrario = false;
+      }
+    }
+    // Entramos en el vehículo contrario: nada de lo que siga es del coche a peritar.
+    if (/Veh.culo Contrario/i.test(linea)) contrario = true;
+    if (contrario) continue;
+    // Cada etiqueta, la primera vez que aparece.
+    actual.matriculaPeritar ||= RE_A_PERITAR.exec(linea)?.[1] ?? '';
+    actual.matriculaPoliza ||= RE_MATRICULA.exec(linea)?.[1] ?? '';
+    actual.fechaPeritar ||= RE_FECHA_PERITAR.exec(linea)?.[1] ?? '';
+    actual.fechaRecepcion ||= RE_RECEPCION.exec(linea)?.[1] ?? '';
+    // Taxi: «Uso:» de la póliza, y su nº de licencia en cualquier línea de la carátula.
+    if (!actual.taxi && esUsoTaxi(RE_USO.exec(linea)?.[1] ?? '')) actual.taxi = true;
+    actual.licencia ||= RE_LICENCIA.exec(linea)?.slice(1).find((x) => x) ?? '';
+    // El taller, y su teléfono en la línea de «Dirección:» (el del asegurado va en otra línea).
+    if (!actual.taller) {
+      const t = RE_TALLER.exec(linea)?.[1];
+      if (t) actual.taller = limpiarTallerCaratula(t);
+    }
+    if (!actual.telefono && /Direcci.n:/i.test(linea) && !/Asegurado/i.test(linea)) actual.telefono = RE_TELEFONO.exec(linea)?.[1]?.trim() ?? '';
+    // El modelo, de «Vehículo:» (no de «Daños Vehículo:»).
+    if (!actual.modelo && !/Da.os\s+Veh.culo:/i.test(linea)) {
+      const m = RE_MODELO.exec(linea)?.[1];
+      if (m) actual.modelo = limpiarModelo(m);
+    }
+  }
+  return fichas;
+}
+
+// Modelo de la ficha; un taxi lleva «TAXI » delante (como en la hoja).
+function modeloDe(f: Ficha): string {
+  return f.taxi && f.modelo && !/^TAXI\b/.test(f.modelo) ? `TAXI ${f.modelo}` : f.modelo;
+}
+
+// Interpreta las líneas de texto de un PDF de carátulas y crea talleres y coches.
+// Un mismo coche en varias carátulas es un solo coche con todos sus siniestros y la fecha más antigua.
+export function interpretarCaratulas(lineas: string[], referencia: Date): ResultadoImportar {
+  const talleres: Taller[] = [];
+  const coches: Coche[] = [];
+  const avisos: string[] = [];
+  const fichas = leerFichas(lineas);
+  // Talleres por nombre y coches por matrícula.
+  const porNombre = new Map<string, Taller>();
+  const porMatricula = new Map<string, Coche>();
+  const ahora = new Date().toISOString();
+  for (const f of fichas) {
+    const matricula = limpiarMatricula(f.matriculaPeritar || f.matriculaPoliza);
+    // Sin matrícula no hay coche que identificar.
+    if (!matricula) {
+      avisos.push(`Carátula sin matrícula (expediente ${f.expediente || '?'})`);
+      continue;
+    }
+    // Fecha de entrada: «Fecha para peritar» y, si falta, «F. recepción».
+    const bruta = f.fechaPeritar || f.fechaRecepcion;
+    const fecha = bruta ? leerFechaEscrita(bruta.replace(/\./g, '/'), referencia) : '';
+    if (fecha === null) avisos.push(`Fecha no entendida en ${matricula}: «${bruta}»`);
+    const entrada = fecha ?? '';
+    const siniestros = f.expediente ? [f.expediente] : [];
+    // ¿Ya había una carátula de este coche?
+    const previo = porMatricula.get(matricula);
+    if (previo) {
+      previo.siniestros = unirSiniestros(previo.siniestros, siniestros);
+      if (entrada && (!previo.fechaEntrada || entrada < previo.fechaEntrada)) previo.fechaEntrada = entrada;
+      if (!previo.modelo) previo.modelo = modeloDe(f);
+      if (!previo.taxiDiaLibre && f.taxi) previo.taxiDiaLibre = diaLibreTaxiPorLicencia(f.licencia);
+      continue;
+    }
+    // Taller (o «SIN TALLER»), con su teléfono si lo trae.
+    const nombre = f.taller || 'SIN TALLER';
+    let taller = porNombre.get(nombre);
+    if (!taller) {
+      taller = { id: crearId('t'), nombre, telefono: f.telefono };
+      porNombre.set(nombre, taller);
+      talleres.push(taller);
+    } else if (!taller.telefono && f.telefono) taller.telefono = f.telefono;
+    if (f.taxi && !f.licencia) avisos.push(`Taxi sin nº de licencia (expediente ${f.expediente || '?'}): pon el día libre a mano`);
+    const coche: Coche = {
+      id: crearId('c'),
+      tallerId: taller.id,
+      siniestros,
+      modelo: modeloDe(f),
+      matricula,
+      taxiDiaLibre: f.taxi ? diaLibreTaxiPorLicencia(f.licencia) : '',
+      fechaEntrada: entrada,
+      fechaCita: '',
+      estado: '',
+      observaciones: f.taxi && f.licencia ? `Licencia ${f.licencia}` : '',
+      creado: ahora,
+    };
+    coches.push(coche);
+    porMatricula.set(matricula, coche);
+  }
+  return { talleres, coches, avisos, caratulas: fichas.length };
+}
