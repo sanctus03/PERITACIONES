@@ -39,7 +39,7 @@ export interface ResultadoImportacion {
   talleresUnidos: number; // Talleres del archivo que se han unido a uno que ya había (por el nombre exacto o parecido).
   telefonosRellenados: number; // Talleres que ya estaban y no tenían teléfono: se les ha puesto el del archivo.
   cochesAnadidos: number; // Coches apuntados.
-  cochesOmitidos: number; // Coches que ya estaban en ese taller (misma matrícula) y no se repiten.
+  cochesOmitidos: number; // Coches cuya matrícula ya estaba (en cualquier taller) y no se repiten.
 }
 
 // Todo lo que ofrece el almacén.
@@ -228,6 +228,8 @@ export const useAlmacen = create<Almacen>()(
         const coches = [...get().coches];
         // Taller actual por nombre normalizado (para casar «Brasinca» con «BRASÍNCA»).
         const porNombre = new Map(talleres.map((t) => [normalizar(t.nombre), t]));
+        // Talleres creados por este archivo (para poder quitar luego los que se queden sin coches por ser todos repetidos).
+        const idsNuevos = new Set<string>();
         // Id del archivo → id definitivo.
         const idsTaller = new Map<string, string>();
         // Contadores.
@@ -261,14 +263,20 @@ export const useAlmacen = create<Almacen>()(
             talleres.push(nuevo);
             porNombre.set(normalizar(nuevo.nombre), nuevo);
             idsTaller.set(importado.id, nuevo.id);
+            idsNuevos.add(nuevo.id);
             talleresNuevos++;
           }
         }
-        // Matrículas ya apuntadas en cada taller (con la posición del coche, para completarlo).
+        // Matrículas ya apuntadas, en cualquier taller (con la posición del coche, para completarlo).
+        // La matrícula es única: si el documento nombra distinto el taller (errata, otro nombre), no se duplica.
         const vistas = new Map<string, number>();
         coches.forEach((c, i) => {
-          if (c.matricula) vistas.set(`${c.tallerId}|${c.matricula}`, i);
+          const matricula = limpiarMatricula(c.matricula);
+          if (matricula) vistas.set(matricula, i);
         });
+        // Por cada taller nuevo: coches que trae el archivo y cuántos de ellos eran repetidos.
+        const cochesDeNuevo = new Map<string, number>();
+        const repetidosDeNuevo = new Map<string, number>();
         // Coches del archivo.
         for (const importado of datos.coches) {
           // Taller definitivo (sin taller conocido, se omite).
@@ -279,12 +287,15 @@ export const useAlmacen = create<Almacen>()(
           }
           // Datos limpios.
           const limpio = limpiarCoche({ ...importado, tallerId });
+          // Cuenta de coches del archivo para ese taller si es nuevo.
+          if (idsNuevos.has(tallerId)) cochesDeNuevo.set(tallerId, (cochesDeNuevo.get(tallerId) ?? 0) + 1);
           // Sin modelo ni matrícula, no vale.
           if (!limpio.modelo && !limpio.matricula) continue;
-          // Misma matrícula en el mismo taller: no se repite.
-          const clave = `${tallerId}|${limpio.matricula}`;
+          // Misma matrícula en cualquier taller: no se repite (se queda donde ya estaba).
+          const clave = limpio.matricula;
           const posicion = limpio.matricula ? vistas.get(clave) : undefined;
           if (posicion !== undefined) {
+            if (idsNuevos.has(tallerId)) repetidosDeNuevo.set(tallerId, (repetidosDeNuevo.get(tallerId) ?? 0) + 1);
             // Si el que ya estaba no tiene fecha de entrada u observaciones, se completan con las del archivo.
             const actual = coches[posicion];
             const completado = { ...actual };
@@ -305,8 +316,13 @@ export const useAlmacen = create<Almacen>()(
           coches.push({ id: crearId('c'), creado: importado.creado || new Date().toISOString(), ...limpio });
           cochesAnadidos++;
         }
+        // Un taller nuevo cuyos coches eran todos repetidos (de otros talleres) sería un taller vacío y sobrante: se quita.
+        // Los talleres del archivo que no traen coches (hoja propia con talleres vacíos) sí se crean.
+        const sobrantes = new Set([...idsNuevos].filter((id) => (cochesDeNuevo.get(id) ?? 0) > 0 && repetidosDeNuevo.get(id) === cochesDeNuevo.get(id)));
+        const talleresFinales = sobrantes.size ? talleres.filter((t) => !sobrantes.has(t.id)) : talleres;
+        talleresNuevos -= sobrantes.size;
         // Guardamos.
-        set({ talleres, coches });
+        set({ talleres: talleresFinales, coches });
         // Totales.
         return { talleresNuevos, talleresUnidos, telefonosRellenados, cochesAnadidos, cochesOmitidos };
       },
