@@ -302,3 +302,53 @@ export function crearId(prefijo: string): string {
   // Momento actual y un trozo al azar, en base 36.
   return `${prefijo}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
+
+// -----------------------------------------------------------------------------
+// Emparejar talleres por nombre (al importar)
+// -----------------------------------------------------------------------------
+
+// Palabras que no distinguen un taller de otro (genéricas, artículos y formas legales).
+const PALABRAS_VACIAS = new Set(['TALLER', 'TALLERES', 'DE', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'IG', 'DEL', 'S', 'L', 'A', 'SL', 'SA', 'SLU']);
+
+// Palabras significativas del nombre de un taller: sin acentos, en mayúsculas, sin lo que va entre paréntesis
+// (suele ser el nombre del dueño), sin signos, sin formas legales (S.L., S.A.) ni palabras genéricas.
+export function palabrasDeTaller(nombre: string): string[] {
+  // Sin paréntesis ni signos de puntuación (se convierten en espacios).
+  const limpio = normalizar(nombre)
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^A-Z0-9]+/g, ' ');
+  // Palabras sin repetir y sin las vacías.
+  return [...new Set(limpio.split(' ').filter((p) => p && !PALABRAS_VACIAS.has(p)))];
+}
+
+// Busca entre los talleres existentes el que corresponde a un nombre importado (o undefined si ninguno claro).
+// Casa si las palabras del más corto están todas en el más largo («SANYUS» y «SANYUS MOTOR»), o si la primera
+// palabra significativa es la misma y tiene 4 letras o más. Gana el que comparte más palabras; con empate no se
+// elige ninguno (mejor un taller nuevo que mezclar dos distintos).
+export function emparejarTaller(nombre: string, existentes: Pick<Taller, 'id' | 'nombre'>[]): string | undefined {
+  // Palabras del nombre importado.
+  const mias = palabrasDeTaller(nombre);
+  if (mias.length === 0) return undefined;
+  // Mejor puntuación y quiénes la tienen.
+  let mejor = 0;
+  let ganadores: string[] = [];
+  for (const taller of existentes) {
+    const suyas = palabrasDeTaller(taller.nombre);
+    if (suyas.length === 0) continue;
+    // Palabras compartidas.
+    const comunes = mias.filter((p) => suyas.includes(p)).length;
+    if (comunes === 0) continue;
+    // ¿El conjunto más pequeño está dentro del otro?
+    const incluido = comunes === Math.min(mias.length, suyas.length);
+    // ¿Misma primera palabra significativa, de 4 letras o más?
+    const mismaPrimera = mias[0] === suyas[0] && mias[0].length >= 4;
+    if (!incluido && !mismaPrimera) continue;
+    // Nos quedamos con los que más comparten.
+    if (comunes > mejor) {
+      mejor = comunes;
+      ganadores = [taller.id];
+    } else if (comunes === mejor) ganadores.push(taller.id);
+  }
+  // Un solo ganador claro.
+  return ganadores.length === 1 ? ganadores[0] : undefined;
+}

@@ -6,6 +6,19 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.2.0 · Importar el listado de encargos (.xls y PDF)
+
+*9 de diciembre de 2026*
+
+- **Importar archivos `.xls`** (Excel 97-2003): ya se leen directamente, sin guardarlos antes como `.xlsx`. Las fechas del archivo se entienden como fechas.
+- **Listado de encargos de la aseguradora** («LISTADO DE ENCARGOS A PERITOS»), en `.xls` o PDF: la matrícula se toma de la columna **Objeto**, la fecha de entrada de **F. Visita** y el teléfono de **Teléfono** (no del teléfono de vídeo). El PDF junta las celdas que se parten en varias líneas y páginas (matrículas, talleres, teléfonos).
+- El nombre del taller se queda sin dirección, sin «(ig)» y sin «S.L.»/«S.A.» (por ejemplo, «CAR CONDAL LA LLAGOSTA»).
+- Los encargos con **fecha de cierre** no se importan. Varios siniestros del mismo coche en el mismo taller pasan a ser **un solo coche**, con la fecha más antigua y los números en observaciones («Siniestros: …»). Perito, importe, flota y tomador se ignoran.
+- **Añadir a mis datos** reconoce talleres de nombre parecido («Talleres Monte Rally» y «MONTE RALLY»), no repite coches que ya estaban y completa su fecha de entrada y observaciones si las tenían vacías.
+- El resumen antes de importar muestra talleres, coches, siniestros agrupados y encargos cerrados omitidos, y el error por falta de columna dice «MATRÍCULA u OBJETO».
+
+---
+
 ## 1.1.0 · PERITAR: importar desde Excel, ODS, CSV o PDF y nueva interfaz
 
 *9 de diciembre de 2026*

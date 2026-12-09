@@ -1,7 +1,7 @@
 // Pruebas de la lectura de hojas (CSV, XLSX, ODS) y de interpretarTabla.
 import { strToU8, zipSync } from 'fflate';
 
-import { elegirHojaYInterpretar, interpretarTabla, leerCsv, leerOds, leerXlsx } from './leerTabla';
+import { elegirHojaYInterpretar, interpretarTabla, leerCsv, leerOds, leerXlsx, limpiarNombreTaller, limpiarTelefono } from './leerTabla';
 import { leerXml } from './xml';
 
 // "Hoy" fijo para las pruebas.
@@ -154,6 +154,76 @@ describe('elegirHojaYInterpretar', () => {
     expect(r.coches).toHaveLength(3);
   });
   it('avisa si ninguna hoja sirve', () => {
-    expect(elegirHojaYInterpretar([[['x']]], REF).avisos[0]).toContain('MATRICULA');
+    expect(elegirHojaYInterpretar([[['x']]], REF).avisos[0]).toContain('columna de matrícula');
+  });
+});
+
+// Listado de encargos de una aseguradora (datos inventados).
+const CAB_LISTADO = ['Tipo', 'Nº Encargo', 'Estado', 'Siniestro', 'Objeto', 'Perito', 'Importe', 'F.Visita', 'F.Cierre', 'Taller', 'Flota', 'Tomador'];
+const fila = (enc: string, sin: string, placa: string, visita: string, cierre: string, taller: string) => ['TA', enc, 'Recibido', sin, placa, 'perito1', '100.5', visita, cierre, taller, '', 'PERSONA PRIVADA'];
+
+describe('interpretarTabla · listado de encargos', () => {
+  const filas = [
+    [],
+    ['', 'LISTADO DE ENCARGOS A PERITOS'],
+    ['Total Encargos:', '5'],
+    CAB_LISTADO,
+    fila('1', '900001', '1111-AAA', '2026-11-27', '', '(ig) Taller Uno La Villa, Calle Mayor, 48, 08120 - La Villa - Barcelona'),
+    fila('2', '900003', '1111-AAA', '2026-11-24', '', '(ig) Taller Uno La Villa, Calle Mayor, 48, 08120 - La Villa - Barcelona'),
+    fila('3', '900002', '1111 aaa', '2026-11-30', '', '(ig) Taller Uno La Villa, Calle Mayor, 48, 08120 - La Villa - Barcelona'),
+    fila('4', '900004', '2222-BBB', '2026-11-20', '2026-12-01', 'Dos Motor, S.l. ( Talleres Dos ), Calle Larga, 9 Y 11, 28918 - Leganes - Madrid'),
+    fila('5', '900005', '3333-CCC', '2026-11-21', '', 'Dos Motor, S.l. ( Talleres Dos ), Calle Larga, 9 Y 11, 28918 - Leganes - Madrid'),
+    fila('6', '900006', '4444-DDD', '', '', 'Cuatro Zona Norte S.l, Ceuta 5, 28700 - Madrid - Madrid'),
+    fila('7', '900007', '5555-EEE', '2026-11-21', '', 'Seis Autos S.a., Calle Corta 12, 28039 - Madrid - Madrid'),
+  ];
+  const r = interpretarTabla(filas, REF);
+  it('lee Objeto como matrícula, ignora el estado del encargo y los datos personales', () => {
+    expect(r.coches.map((c) => c.matricula)).toEqual(['1111AAA', '3333CCC', '4444DDD', '5555EEE']);
+    expect(r.coches.every((c) => c.estado === '' && c.modelo === '')).toBe(true);
+    expect(JSON.stringify(r)).not.toContain('PERSONA PRIVADA');
+  });
+  it('limpia el nombre del taller (sin dirección, (ig) ni forma legal)', () => {
+    expect(r.talleres.map((t) => t.nombre)).toEqual(['TALLER UNO LA VILLA', 'DOS MOTOR', 'CUATRO ZONA NORTE', 'SEIS AUTOS']);
+  });
+  it('junta los encargos del mismo coche, con la fecha más antigua y los siniestros en observaciones', () => {
+    expect(r.coches[0]).toMatchObject({ fechaEntrada: '2026-11-24', observaciones: 'Siniestros: 900001, 900003, 900002' });
+    expect(r.coches[1].observaciones).toBe('Siniestro: 900005');
+    expect(r.agrupados).toBe(2);
+  });
+  it('omite los encargos con fecha de cierre y lo avisa', () => {
+    expect(r.cerrados).toBe(1);
+    expect(r.coches.some((c) => c.matricula === '2222BBB')).toBe(false);
+    expect(r.avisos.some((a) => a.startsWith('1 encargo ya cerrado'))).toBe(true);
+  });
+  it('un coche sin fecha de visita queda sin fecha de entrada', () => {
+    expect(r.coches[2].fechaEntrada).toBe('');
+  });
+});
+
+describe('limpiarNombreTaller y limpiarTelefono', () => {
+  it('quita dirección, paréntesis iniciales y formas legales solo si parece una dirección', () => {
+    expect(limpiarNombreTaller('Sanyus Motor, S.l. ( Talleres Jairo ), Lluvia, 9, 28918 - Leganes - Madrid')).toBe('Sanyus Motor');
+    expect(limpiarNombreTaller('Autolex S.a., Calle Matadero 12, 28039 - Madrid - Madrid')).toBe('Autolex');
+    expect(limpiarNombreTaller('Talleres Pepe S.L.U., 28001')).toBe('Talleres Pepe');
+    expect(limpiarNombreTaller('Taller Sin Dirección')).toBe('Taller Sin Dirección');
+  });
+  it('conserva el primer teléfono y une el segundo partido por el PDF', () => {
+    expect(limpiarTelefono('913552475//6 26526599')).toBe('913552475 / 626526599');
+    expect(limpiarTelefono('913552475//x')).toBe('913552475');
+    expect(limpiarTelefono(' +34 618 81 63 62 ')).toBe('+34 618 81 63 62');
+  });
+});
+
+describe('columnas del listado', () => {
+  it('«Estado» sin SEMANA no es el estado tras semana, y Tel. Video no es el teléfono', () => {
+    const r = interpretarTabla(
+      [['Objeto', 'Estado', 'Estado tras semana', 'Teléfono', 'Tel. Video', 'Siniestro', 'Taller'], ['1-AAA', 'Recibido', 'pendiente', '911111111', '622222222', '9', 'Uno']],
+      REF,
+    );
+    expect(r.coches[0]).toMatchObject({ matricula: '1AAA', estado: 'PENDIENTE' });
+    expect(r.talleres[0].telefono).toBe('911111111');
+  });
+  it('sin columna de matrícula u objeto, dice qué falta', () => {
+    expect(elegirHojaYInterpretar([[['Tipo', 'Siniestro']]], REF).avisos[0]).toBe('No encuentro la columna de matrícula (MATRÍCULA u OBJETO)');
   });
 });

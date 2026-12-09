@@ -11,7 +11,7 @@ App web (antes «Coches para cerrar») para llevar los **coches pendientes de ce
 - **Avisos** de 1 semana y 1 mes desde la entrada. Sin avisos de citas.
 - Apuntar, editar y cerrar coches (con «Deshacer»); crear, editar y borrar talleres.
 - Buscador, copia de seguridad (guardar/recuperar) y exportar a CSV para Excel.
-- **Importar** talleres y coches desde un archivo Excel (.xlsx), LibreOffice (.ods), CSV o PDF (Datos → Importar), añadiéndolos a los datos o sustituyéndolos.
+- **Importar** talleres y coches desde un archivo Excel (.xlsx y .xls), LibreOffice (.ods), CSV o PDF, también el listado de encargos de la aseguradora (Datos → Importar), añadiéndolos a los datos o sustituyéndolos.
 
 ## Tus datos
 
