@@ -114,19 +114,59 @@ describe('importar', () => {
       { id: 'y4', tallerId: 'x1', siniestros: [], modelo: 'Seat Ibiza', matricula: '1234BCD', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '' },
     ],
   };
-  it('añadir: casa talleres por nombre, rellena teléfono vacío y omite matrículas repetidas en el mismo taller', () => {
+  it('añadir: casa talleres por nombre, rellena teléfono vacío y omite matrículas repetidas (también bajo otro taller)', () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '' });
     useAlmacen.getState().guardarCoche({ ...base, tallerId: t });
     const r = useAlmacen.getState().importar(archivo, 'añadir');
-    // Taller nuevo: Autolex. Teléfono rellenado: Brasinca. Coches: Ford Ka y el Ibiza de Autolex; el Ibiza de Brasinca ya estaba (y el repetido del archivo también se omite).
-    expect(r).toEqual({ talleresNuevos: 1, talleresUnidos: 1, telefonosRellenados: 1, cochesAnadidos: 2, cochesOmitidos: 2 });
+    // Solo es nuevo el Ford Ka. El Ibiza ya estaba en Brasinca: se omite también el de Autolex (que se queda sin coches, no se crea) y el repetido del archivo.
+    expect(r).toEqual({ talleresNuevos: 0, talleresUnidos: 1, telefonosRellenados: 1, cochesAnadidos: 1, cochesOmitidos: 3 });
     const { talleres, coches } = useAlmacen.getState();
     expect(talleres.find((x) => x.id === t)?.telefono).toBe('+34 111');
-    expect(talleres).toHaveLength(2);
-    expect(coches).toHaveLength(3);
+    expect(talleres).toHaveLength(1);
+    expect(coches).toHaveLength(2);
     // Todos los coches apuntan a talleres que existen, con textos en mayúsculas.
     expect(coches.every((c) => talleres.some((x) => x.id === c.tallerId))).toBe(true);
     expect(coches.find((c) => c.matricula === '5555XYZ')?.modelo).toBe('FORD KA');
+  });
+  describe('matrícula única entre talleres', () => {
+    const coche = (id: string, tallerId: string, extra = {}) => ({ ...base, id, tallerId, creado: '', ...extra });
+    it('misma matrícula bajo un taller de otro nombre: no duplica, no crea taller, rellena y une siniestros', () => {
+      const t = useAlmacen.getState().guardarTaller({ nombre: 'Bemacar', telefono: '' });
+      const c = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, modelo: '', matricula: '1234-ABC', siniestros: ['10'] });
+      const r = useAlmacen.getState().importar(
+        { talleres: [{ id: 'z1', nombre: 'Chapas Inventadas', telefono: '600' }], coches: [coche('z2', 'z1', { matricula: '1234 abc', modelo: 'Seat Leon', fechaEntrada: '2026-11-10', siniestros: ['10', '11'] })] },
+        'añadir',
+      );
+      expect(r).toEqual({ talleresNuevos: 0, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: 0, cochesOmitidos: 1 });
+      const { talleres, coches } = useAlmacen.getState();
+      expect(talleres).toHaveLength(1);
+      expect(coches).toHaveLength(1);
+      expect(coches[0]).toMatchObject({ id: c, tallerId: t, modelo: 'SEAT LEON', fechaEntrada: '2026-11-10', siniestros: ['10', '11'] });
+    });
+    it('un taller del archivo sin coches se sigue creando', () => {
+      const t = useAlmacen.getState().guardarTaller({ nombre: 'Bemacar', telefono: '' });
+      useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '1234-ABC' });
+      const r = useAlmacen.getState().importar(
+        { talleres: [{ id: 'z1', nombre: 'Chapas Inventadas', telefono: '' }, { id: 'z2', nombre: 'Taller Vacío Falso', telefono: '' }], coches: [coche('c1', 'z1', { matricula: '1234ABC' })] },
+        'añadir',
+      );
+      expect(r).toMatchObject({ talleresNuevos: 1, cochesAnadidos: 0, cochesOmitidos: 1 });
+      expect(useAlmacen.getState().talleres.map((x) => x.nombre).sort()).toEqual(['BEMACAR', 'TALLER VACÍO FALSO']);
+    });
+    it('un coche realmente nuevo sí crea su taller', () => {
+      const t = useAlmacen.getState().guardarTaller({ nombre: 'Bemacar', telefono: '' });
+      useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '1234-ABC' });
+      const r = useAlmacen.getState().importar(
+        { talleres: [{ id: 'z1', nombre: 'Chapas Inventadas', telefono: '' }], coches: [coche('c1', 'z1', { matricula: '1234ABC' }), coche('c2', 'z1', { matricula: '9876-ZZZ' })] },
+        'añadir',
+      );
+      expect(r).toEqual({ talleresNuevos: 1, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: 1, cochesOmitidos: 1 });
+      const { talleres, coches } = useAlmacen.getState();
+      const nuevo = talleres.find((x) => x.nombre === 'CHAPAS INVENTADAS');
+      expect(nuevo).toBeDefined();
+      expect(coches.find((c) => c.matricula === '9876ZZZ')?.tallerId).toBe(nuevo?.id);
+      expect(coches.find((c) => c.matricula === '1234ABC')?.tallerId).toBe(t);
+    });
   });
   it('añadir: completa el modelo vacío del coche que ya estaba y no pisa uno escrito', () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'Brasinca', telefono: '' });
