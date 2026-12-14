@@ -52,6 +52,10 @@ interface Almacen extends Datos {
   restaurarTaller: (taller: Taller) => void;
   // Crea o cambia un coche. Devuelve su id.
   guardarCoche: (datos: DatosCoche, id?: string) => string;
+  // Marca o desmarca un coche como «se puede cerrar, espera confirmación del taller». Devuelve la marca nueva (o undefined si el coche no existe).
+  alternarPendienteTaller: (id: string) => boolean | undefined;
+  // Cambia solo las observaciones de un coche (sin abrir el formulario). Devuelve las anteriores para poder deshacer (undefined si no existe).
+  guardarObservaciones: (id: string, texto: string) => string | undefined;
   // Cierra (quita de la lista) un coche. Devuelve el coche para poder deshacer.
   cerrarCoche: (id: string) => Coche | undefined;
   // Vuelve a poner un coche cerrado (deshacer).
@@ -94,6 +98,8 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
 }
 
 // Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 2 → 3: aparece la marca «pendienteTaller» (espera confirmación del taller). Ningún coche
+// existente la tiene (queda en false) y no cambia nada más.
 // Versión 1 → 2: aparece el campo «siniestros». Cada coche empieza con la lista vacía y, si en sus
 // observaciones estaba el fragmento «Siniestros: a, b, c» que ponía el importador, esos números pasan
 // al campo y el fragmento se quita de las observaciones.
@@ -104,11 +110,13 @@ export function migrarAlmacen(guardado: unknown, version: number): Datos {
   const lista = Array.isArray(estado.coches) ? estado.coches : [];
   // Coches de versiones anteriores a la 2.
   const coches = lista.map((coche): Coche => {
-    // Ya tiene el campo (datos de la versión 2 o posterior): se deja como está.
-    if (version >= 2 && Array.isArray(coche.siniestros)) return coche;
+    // Marca de la versión 3: los coches anteriores no esperan al taller.
+    const pendienteTaller = version >= 3 ? coche.pendienteTaller === true : false;
+    // Ya tiene el campo «siniestros» (datos de la versión 2 o posterior): se deja como está.
+    if (version >= 2 && Array.isArray(coche.siniestros)) return { ...coche, pendienteTaller };
     // Sacamos los siniestros de las observaciones.
     const extraido = extraerSiniestrosDeObservaciones(typeof coche.observaciones === 'string' ? coche.observaciones : '');
-    return { ...coche, siniestros: extraido.siniestros, observaciones: extraido.observaciones };
+    return { ...coche, siniestros: extraido.siniestros, observaciones: extraido.observaciones, pendienteTaller };
   });
   // Datos migrados.
   return { talleres, coches };
@@ -197,11 +205,33 @@ export const useAlmacen = create<Almacen>()(
         const anterior = id ? get().coches.find((c) => c.id === id) : undefined;
         // Id y fecha de alta.
         const idFinal = anterior?.id ?? crearId('c');
-        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio };
+        // La marca «espera taller» no se toca desde el formulario: se conserva la que tenía.
+        const marca = datos.pendienteTaller ?? anterior?.pendienteTaller;
+        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...(marca ? { pendienteTaller: true } : null) };
         // Sustituimos o añadimos.
         set((estado) => ({ coches: anterior ? estado.coches.map((c) => (c.id === idFinal ? coche : c)) : [...estado.coches, coche] }));
         // Devolvemos el id.
         return idFinal;
+      },
+
+      alternarPendienteTaller: (id) => {
+        // El coche.
+        const coche = get().coches.find((c) => c.id === id);
+        if (!coche) return undefined;
+        // Marca nueva: la contraria a la actual.
+        const nueva = !coche.pendienteTaller;
+        set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, pendienteTaller: nueva } : c)) }));
+        return nueva;
+      },
+
+      guardarObservaciones: (id, texto) => {
+        // El coche.
+        const coche = get().coches.find((c) => c.id === id);
+        if (!coche) return undefined;
+        // Solo cambian las observaciones (sin espacios a los lados, como en el formulario).
+        set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, observaciones: texto.trim() } : c)) }));
+        // Devolvemos las anteriores para poder deshacer.
+        return coche.observaciones;
       },
 
       cerrarCoche: (id) => {
@@ -344,8 +374,8 @@ export const useAlmacen = create<Almacen>()(
       name: NOMBRE_ALMACEN,
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
-      // Versión del formato de los datos: 2 = con el campo «siniestros» (ver migrarAlmacen).
-      version: 2,
+      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller» (ver migrarAlmacen).
+      version: 3,
       // Al abrir datos guardados con una versión anterior, se migran.
       migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.

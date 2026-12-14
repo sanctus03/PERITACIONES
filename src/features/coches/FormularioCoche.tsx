@@ -18,7 +18,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Almacén y cálculos.
 import { useAlmacen } from '@/datos/almacen';
-import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoSiniestros } from '@/datos/calculos';
+import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaCita, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoDiasBase, textoSiniestros } from '@/datos/calculos';
 import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
@@ -120,6 +120,13 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       : fechaLeida === ''
         ? 'Sin fecha de entrada.'
         : `${fechaLeida.split('-').reverse().join('-')} · ${textoDias(diasDesdeEntrada({ fechaEntrada: fechaLeida }))}`;
+  // Ayuda de la cita (texto libre: nunca bloquea el guardado). Si se entiende una fecha, de ahí se cuentan los días.
+  const fechaCitaLeida = cita.trim() ? leerFechaCita(cita, fechaLeida ?? '') : null;
+  const ayudaCita = !cita.trim()
+    ? undefined
+    : fechaCitaLeida
+      ? `${fechaCitaLeida.split('-').reverse().join('-')} · ${textoDiasBase(diasDesdeEntrada({ fechaEntrada: fechaCitaLeida }), 'cita')} (se cuenta desde la cita)`
+      : 'No se reconoce una fecha; se cuenta desde la entrada.';
   // Matrícula repetida.
   const repetido = buscarMatriculaRepetida(coches, matricula, id);
   const tallerRepetido = repetido ? talleres.find((t) => t.id === repetido.tallerId) : undefined;
@@ -265,7 +272,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
         </View>
       </View>
       <View style={estilos.dosColumnas}>
-        <Campo etiqueta="Fecha cita" value={cita} onChangeText={setCita} placeholder="LUNES 14-12, PEND. ACEPTAR FRANQUICIA…" autoCapitalize="characters" />
+        <Campo etiqueta="Fecha cita" value={cita} onChangeText={setCita} ayuda={ayudaCita} placeholder="LUNES 14-12, PEND. ACEPTAR FRANQUICIA…" autoCapitalize="characters" />
         <Campo etiqueta="Estado tras semana" value={estado} onChangeText={setEstado} autoCapitalize="characters" />
       </View>
       <Campo etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />

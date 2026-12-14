@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // Funciones puras que usan las pantallas: ordenar talleres y coches igual que
 // en la hoja (A–Z sin tener en cuenta los acentos), contar los días desde la
-// entrada, los avisos de la hoja ("pasada 1 semana" y "pasado 1 mes"), el
+// cita (o la entrada), los avisos de la hoja ("pasada 1 semana" y "pasado 1 mes"), el
 // buscador y la lectura de fechas escritas a mano ("04-12").
 // Al ser funciones puras se prueban fácilmente (calculos.test.ts).
 // =============================================================================
@@ -174,6 +174,83 @@ export function diasDesdeEntrada(coche: Pick<Coche, 'fechaEntrada'>, referencia:
   return Math.round((referencia.getTime() - fecha.getTime()) / 864e5);
 }
 
+// Lo mínimo que hace falta de un coche para contar el tiempo: su entrada y, si la hay, su cita.
+export type CocheConFechas = Pick<Coche, 'fechaEntrada'> & Partial<Pick<Coche, 'fechaCita'>>;
+
+// De dónde se cuenta el tiempo: de la cita (si se entiende una fecha en ella) o de la entrada.
+export type OrigenFecha = 'cita' | 'entrada';
+
+// Busca una fecha dentro del texto libre de la cita («LUNES 30-11», «15/12», «04-12-26», «2026-12-04»...) y la
+// devuelve en "AAAA-MM-DD", o null si no hay ninguna («PEND. ACEPTAR FRANQUICIA», «MEDIADOS DICIEMBRE»...).
+// Hace falta el patrón día-mes con separador (-, / o .), día 1-31 y mes 1-12, sin cifras pegadas: así no se
+// confunden con fechas los teléfonos ni cosas como «2 h».
+// Sin año escrito: entre el año anterior, el de la entrada y el siguiente, el que deje la fecha más cerca de la
+// entrada («05-01» con entrada el 20-12 es de enero del año que viene; «28-12» con entrada el 03-01 es de
+// diciembre del año anterior). Sin fecha de entrada, el año que deje la fecha más cerca de la referencia.
+export function leerFechaCita(texto: string, fechaEntrada: string = '', referencia: Date = hoy()): string | null {
+  // Texto sin espacios sobrantes.
+  const limpio = (texto ?? '').trim();
+  if (!limpio) return null;
+  // Fecha ISO completa dentro del texto.
+  const iso = /(?:^|[^\d/.-])(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(limpio);
+  if (iso) {
+    const f = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return f.getMonth() === Number(iso[2]) - 1 && f.getDate() === Number(iso[3]) ? fechaIso(f) : null;
+  }
+  // Día, mes y año opcional (2 o 4 cifras), sin números ni separadores pegados por los lados.
+  const partes = /(?:^|[^\d/.-])(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{4}|\d{2}))?(?!\d|[-/.]\d)/.exec(limpio);
+  if (!partes) return null;
+  // Día y mes.
+  const dia = Number(partes[1]);
+  const mes = Number(partes[2]);
+  // Día o mes imposibles.
+  if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return null;
+  // Con año escrito (2 cifras = 20xx).
+  if (partes[3]) {
+    const f = new Date(Number(partes[3].length === 2 ? `20${partes[3]}` : partes[3]), mes - 1, dia);
+    return f.getMonth() === mes - 1 && f.getDate() === dia ? fechaIso(f) : null;
+  }
+  // Sin año: comprobamos que el día existe en algún año cercano (29-02 solo en bisiestos).
+  const entrada = fechaEntrada ? leerFechaIso(fechaEntrada) : null;
+  if (entrada) {
+    // Año anterior, el de la entrada o el siguiente: el que deje la fecha más cerca de la entrada.
+    let mejor: Date | null = null;
+    for (const anio of [entrada.getFullYear() - 1, entrada.getFullYear(), entrada.getFullYear() + 1]) {
+      const f = new Date(anio, mes - 1, dia);
+      if (f.getMonth() !== mes - 1) continue;
+      if (!mejor || Math.abs(f.getTime() - entrada.getTime()) < Math.abs(mejor.getTime() - entrada.getTime())) mejor = f;
+    }
+    return mejor ? fechaIso(mejor) : null;
+  }
+  // Sin entrada: el año (anterior, actual o siguiente) que deje la fecha más cerca de la referencia.
+  let mejor: Date | null = null;
+  for (const anio of [referencia.getFullYear() - 1, referencia.getFullYear(), referencia.getFullYear() + 1]) {
+    const f = new Date(anio, mes - 1, dia);
+    if (f.getMonth() !== mes - 1) continue;
+    if (!mejor || Math.abs(f.getTime() - referencia.getTime()) < Math.abs(mejor.getTime() - referencia.getTime())) mejor = f;
+  }
+  return mejor ? fechaIso(mejor) : null;
+}
+
+// Fecha desde la que se cuenta el tiempo: la de la cita si se entiende, y si no la de entrada.
+export function fechaBase(coche: CocheConFechas, referencia: Date = hoy()): { fecha: string | null; origen: OrigenFecha } {
+  // ¿Hay una fecha legible en la cita?
+  const cita = coche.fechaCita ? leerFechaCita(coche.fechaCita, coche.fechaEntrada, referencia) : null;
+  if (cita) return { fecha: cita, origen: 'cita' };
+  // Si no, la entrada (null si tampoco tiene).
+  return { fecha: leerFechaIso(coche.fechaEntrada) ? coche.fechaEntrada : null, origen: 'entrada' };
+}
+
+// Días desde la fecha base (cita o entrada). Negativo si la cita aún no ha llegado; null si no hay ninguna fecha.
+export function diasDesdeBase(coche: CocheConFechas, referencia: Date = hoy()): number | null {
+  // Fecha base.
+  const { fecha } = fechaBase(coche, referencia);
+  // Sin fecha, no hay días.
+  if (!fecha) return null;
+  // Mismo cálculo que desde la entrada.
+  return diasDesdeEntrada({ fechaEntrada: fecha }, referencia);
+}
+
 // Texto corto con los días: "hoy", "hace 1 día", "hace 5 días".
 export function textoDias(dias: number | null): string {
   // Sin fecha.
@@ -186,10 +263,29 @@ export function textoDias(dias: number | null): string {
   return `hace ${dias} días`;
 }
 
-// Días exactos desde la entrada para la columna «Aviso»: "12 días", "1 día", "hoy" o "Sin fecha".
-export function textoDiasExactos(dias: number | null): string {
+// Igual que textoDias pero sabiendo de dónde se cuenta: "cita en 3 días", "cita mañana", "cita hoy", "12 días desde cita".
+export function textoDiasBase(dias: number | null, origen: OrigenFecha): string {
+  // Desde la entrada, como siempre.
+  if (origen === 'entrada' || dias === null) return textoDias(dias);
+  // Cita futura.
+  if (dias < 0) return dias === -1 ? 'cita mañana' : `cita en ${-dias} días`;
+  // Cita de hoy.
+  if (dias === 0) return 'cita hoy';
+  // Cita pasada.
+  return dias === 1 ? '1 día desde cita' : `${dias} días desde cita`;
+}
+
+// Días exactos para la columna «Aviso»: "12 días", "1 día", "hoy" o "Sin fecha"; con cita, "12 días · cita" o "cita en 3 días".
+export function textoDiasExactos(dias: number | null, origen: OrigenFecha = 'entrada'): string {
   // Sin fecha de entrada.
   if (dias === null) return 'Sin fecha';
+  // Desde la cita.
+  if (origen === 'cita') {
+    // Cita futura o de hoy.
+    if (dias <= 0) return textoDiasBase(dias, 'cita');
+    // Cita pasada.
+    return `${dias === 1 ? '1 día' : `${dias} días`} · cita`;
+  }
   // Hoy (o una fecha futura por error).
   if (dias <= 0) return 'hoy';
   // Un día o varios.
@@ -199,11 +295,14 @@ export function textoDiasExactos(dias: number | null): string {
 // Aviso de la hoja para un coche (las columnas "AVISO TRAS SEMANA" y "AVISO TRAS UN MES").
 export type Aviso = 'sin-fecha' | 'mes' | 'semana' | null;
 
-// Calcula el aviso: sin fecha de entrada, pasado 1 mes (mismo día del mes siguiente) o pasada 1 semana (7 días o más).
-export function avisoCoche(coche: Pick<Coche, 'fechaEntrada'>, referencia: Date = hoy()): Aviso {
-  // Leemos la fecha.
-  const fecha = leerFechaIso(coche.fechaEntrada);
-  // Sin fecha de entrada.
+// Calcula el aviso contando desde la fecha de la cita (si se entiende) o, si no, desde la entrada:
+// sin ninguna fecha, pasado 1 mes (mismo día del mes siguiente) o pasada 1 semana (7 días o más).
+// Una cita futura no da aviso.
+export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy()): Aviso {
+  // Leemos la fecha base.
+  const base = fechaBase(coche, referencia).fecha;
+  const fecha = base ? leerFechaIso(base) : null;
+  // Sin ninguna fecha.
   if (!fecha) return 'sin-fecha';
   // Mismo día del mes siguiente (como EDATE en la hoja; si no existe, el último día de ese mes).
   const unMes = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 1);
@@ -211,7 +310,7 @@ export function avisoCoche(coche: Pick<Coche, 'fechaEntrada'>, referencia: Date 
   // Pasado un mes.
   if (referencia.getTime() >= unMes.getTime()) return 'mes';
   // Pasada una semana.
-  if ((diasDesdeEntrada(coche, referencia) ?? 0) >= 7) return 'semana';
+  if ((diasDesdeBase(coche, referencia) ?? 0) >= 7) return 'semana';
   // Sin aviso.
   return null;
 }
@@ -305,7 +404,7 @@ export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: s
 // -----------------------------------------------------------------------------
 
 // Filtro que se activa tocando una ficha de totales: solo "+1 semana" o solo "+1 mes".
-export type FiltroAviso = 'semana' | 'mes' | null;
+export type FiltroAviso = 'semana' | 'mes' | 'taller' | null; // 'taller' = solo los marcados «espera confirmación del taller».
 
 // Totales que se ven arriba. Se calculan siempre a partir de los coches: nunca se escriben a mano.
 export interface Totales {
@@ -313,6 +412,7 @@ export interface Totales {
   semana: number; // Con aviso de 1 semana (aún sin llegar al mes).
   mes: number; // Con aviso de 1 mes.
   sinFecha: number; // Sin fecha de entrada.
+  esperaTaller: number; // Marcados «se puede cerrar, espera confirmación del taller».
   talleres: number; // Talleres que tienen al menos un coche.
 }
 
@@ -322,6 +422,7 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Tota
   let semana = 0;
   let mes = 0;
   let sinFecha = 0;
+  let esperaTaller = 0;
   // Talleres distintos con coches.
   const conCoches = new Set<string>();
   // Recorremos los coches.
@@ -331,17 +432,21 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Tota
     if (aviso === 'semana') semana += 1;
     else if (aviso === 'mes') mes += 1;
     else if (aviso === 'sin-fecha') sinFecha += 1;
+    // ¿Marcado como pendiente del taller?
+    if (coche.pendienteTaller) esperaTaller += 1;
     // Su taller.
     if (coche.tallerId) conCoches.add(coche.tallerId);
   }
   // Resultado.
-  return { coches: coches.length, semana, mes, sinFecha, talleres: conCoches.size };
+  return { coches: coches.length, semana, mes, sinFecha, esperaTaller, talleres: conCoches.size };
 }
 
 // Deja solo los coches con el aviso pedido (sin filtro, devuelve todos).
 export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia: Date = hoy()): Coche[] {
   // Sin filtro, todo.
   if (!filtro) return coches;
+  // «taller»: solo los marcados a la espera del taller (no depende de la fecha).
+  if (filtro === 'taller') return coches.filter((coche) => !!coche.pendienteTaller);
   // Solo los que tienen ese aviso.
   return coches.filter((coche) => avisoCoche(coche, referencia) === filtro);
 }

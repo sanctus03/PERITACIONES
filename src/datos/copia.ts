@@ -106,6 +106,8 @@ export function leerCopia(contenido: string): Datos {
       estado: texto(c.estado, 500),
       observaciones,
       creado: texto(c.creado, 40),
+      // Marca «espera taller»: las copias antiguas no la traen (queda sin marcar).
+      ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
     });
   }
   // Datos comprobados.
@@ -123,7 +125,7 @@ export function crearCsv(datos: Datos): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES']];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'ESPERA TALLER']];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
   // Una fila por coche.
@@ -133,7 +135,7 @@ export function crearCsv(datos: Datos): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '']);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');

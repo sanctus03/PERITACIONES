@@ -3,7 +3,11 @@ import {
   agruparPorTaller,
   avisoCoche,
   calcularTotales,
+  diasDesdeBase,
   diasDesdeEntrada,
+  fechaBase,
+  leerFechaCita,
+  textoDiasBase,
   emparejarTaller,
   extraerSiniestrosDeObservaciones,
   filtrarPorAviso,
@@ -111,10 +115,18 @@ const VARIOS: Coche[] = [
 
 describe('calcularTotales', () => {
   it('cuenta coches, avisos y talleres con coches', () => {
-    expect(calcularTotales(VARIOS, REF)).toEqual({ coches: 5, semana: 2, mes: 1, sinFecha: 1, talleres: 3 });
+    expect(calcularTotales(VARIOS, REF)).toEqual({ coches: 5, semana: 2, mes: 1, sinFecha: 1, esperaTaller: 0, talleres: 3 });
   });
   it('sin coches todo es cero', () => {
-    expect(calcularTotales([], REF)).toEqual({ coches: 0, semana: 0, mes: 0, sinFecha: 0, talleres: 0 });
+    expect(calcularTotales([], REF)).toEqual({ coches: 0, semana: 0, mes: 0, sinFecha: 0, esperaTaller: 0, talleres: 0 });
+  });
+});
+
+describe('filtro «taller» (espera confirmación)', () => {
+  it('deja solo los marcados y los cuenta en los totales', () => {
+    const marcados = VARIOS.map((c, i) => (i === 0 || i === 2 ? { ...c, pendienteTaller: true } : c));
+    expect(filtrarPorAviso(marcados, 'taller', REF).map((c) => c.id)).toEqual([marcados[0].id, marcados[2].id]);
+    expect(calcularTotales(marcados, REF).esperaTaller).toBe(2);
   });
 });
 
@@ -205,5 +217,85 @@ describe('siniestros', () => {
     expect(textoDiasExactos(0)).toBe('hoy');
     expect(textoDiasExactos(1)).toBe('1 día');
     expect(textoDiasExactos(12)).toBe('12 días');
+  });
+});
+
+describe('leerFechaCita', () => {
+  it('lee los formatos de la hoja con la entrada como referencia del año', () => {
+    const e = '2026-11-20';
+    expect(leerFechaCita('LUNES 30-11', e)).toBe('2026-11-30');
+    expect(leerFechaCita('LUNES 14-12', e)).toBe('2026-12-14');
+    expect(leerFechaCita('01-12', e)).toBe('2026-12-01');
+    expect(leerFechaCita('04-12', e)).toBe('2026-12-04');
+    expect(leerFechaCita('VIERNES 04-12', e)).toBe('2026-12-04');
+    expect(leerFechaCita('15/12', e)).toBe('2026-12-15');
+    expect(leerFechaCita('15.12', e)).toBe('2026-12-15');
+  });
+  it('elige el año (anterior, actual o siguiente) más cercano a la entrada', () => {
+    expect(leerFechaCita('14-11', '2026-11-18')).toBe('2026-11-14');
+    expect(leerFechaCita('05-01', '2026-12-20')).toBe('2027-01-05');
+    expect(leerFechaCita('28-12', '2027-01-03')).toBe('2026-12-28');
+    expect(leerFechaCita('19-12', '2026-12-20')).toBe('2026-12-19');
+  });
+  it('lee año escrito y fechas ISO', () => {
+    expect(leerFechaCita('LUNES 04-12-26', '2026-11-20')).toBe('2026-12-04');
+    expect(leerFechaCita('04/12/2027')).toBe('2027-12-04');
+    expect(leerFechaCita('cita 2026-12-04 mañana')).toBe('2026-12-04');
+  });
+  it('sin entrada elige el año más cercano a la referencia', () => {
+    expect(leerFechaCita('04-12', '', REF)).toBe('2026-12-04');
+    expect(leerFechaCita('05-01', '', REF)).toBe('2027-01-05');
+    expect(leerFechaCita('20-10', '', new Date(2026, 0, 10))).toBe('2025-10-20');
+  });
+  it('los textos sin fecha dan null', () => {
+    for (const t of ['PEND. ACEPTAR FRANQUICIA', 'MEDIADOS DICIEMBRE', 'EN REPARACIÓN', 'DIAS LIBRES TAXI', '', '2 h', 'LLAMAR 600 111 222', '31-02', '40-12', '12-13', '1234-56']) {
+      expect(leerFechaCita(t, '2026-11-20', REF)).toBeNull();
+    }
+  });
+});
+
+describe('fecha base (cita o entrada)', () => {
+  it('usa la cita si se entiende y si no la entrada', () => {
+    expect(fechaBase({ fechaEntrada: '2026-10-30', fechaCita: 'LUNES 04-12' }, REF)).toEqual({ fecha: '2026-12-04', origen: 'cita' });
+    expect(fechaBase({ fechaEntrada: '2026-10-30', fechaCita: 'EN REPARACIÓN' }, REF)).toEqual({ fecha: '2026-10-30', origen: 'entrada' });
+    expect(fechaBase({ fechaEntrada: '', fechaCita: 'EN REPARACIÓN' }, REF)).toEqual({ fecha: null, origen: 'entrada' });
+  });
+  it('cuenta los días desde la cita', () => {
+    expect(diasDesdeBase({ fechaEntrada: '2026-10-30', fechaCita: '06-12' }, REF)).toBe(3);
+    expect(diasDesdeBase({ fechaEntrada: '2026-10-30', fechaCita: '12-12' }, REF)).toBe(-3);
+  });
+  it('los textos de días indican el origen', () => {
+    expect(textoDiasBase(12, 'cita')).toBe('12 días desde cita');
+    expect(textoDiasBase(-3, 'cita')).toBe('cita en 3 días');
+    expect(textoDiasBase(-1, 'cita')).toBe('cita mañana');
+    expect(textoDiasBase(0, 'cita')).toBe('cita hoy');
+    expect(textoDiasBase(5, 'entrada')).toBe('hace 5 días');
+    expect(textoDiasExactos(12, 'cita')).toBe('12 días · cita');
+    expect(textoDiasExactos(-3, 'cita')).toBe('cita en 3 días');
+    expect(textoDiasExactos(12)).toBe('12 días');
+  });
+  it('el aviso se mide desde la cita', () => {
+    const entrada = '2026-10-30'; // Más de un mes antes.
+    expect(avisoCoche({ fechaEntrada: entrada }, REF)).toBe('mes');
+    expect(avisoCoche({ fechaEntrada: entrada, fechaCita: '06-12' }, REF)).toBeNull(); // Cita hace 3 días.
+    expect(avisoCoche({ fechaEntrada: entrada, fechaCita: '01-12' }, REF)).toBe('semana'); // Hace 8 días.
+    expect(avisoCoche({ fechaEntrada: entrada, fechaCita: '09-11' }, REF)).toBe('mes'); // Hace un mes.
+    expect(avisoCoche({ fechaEntrada: entrada, fechaCita: '14-12' }, REF)).toBeNull(); // Cita futura.
+  });
+  it('si la cita no se entiende, vale la entrada; sin ninguna fecha, «sin-fecha»', () => {
+    expect(avisoCoche({ fechaEntrada: '2026-12-01', fechaCita: 'MEDIADOS DICIEMBRE' }, REF)).toBe('semana');
+    expect(avisoCoche({ fechaEntrada: '', fechaCita: 'PEND. ACEPTAR FRANQUICIA' }, REF)).toBe('sin-fecha');
+    expect(avisoCoche({ fechaEntrada: '', fechaCita: '04-12' }, REF)).toBeNull(); // La cita sirve aunque no haya entrada.
+  });
+  it('totales y filtro usan la cita', () => {
+    const lista = [
+      coche('a', 't1', { fechaEntrada: '2026-10-01', fechaCita: '07-12' }), // Antes mes; ahora 2 días: nada.
+      coche('b', 't1', { fechaEntrada: '2026-11-25', fechaCita: '01-12' }), // Ahora semana.
+      coche('c', 't1', { fechaEntrada: '2026-10-01', fechaCita: 'EN REPARACIÓN' }), // Entrada: mes.
+      coche('d', 't1', { fechaEntrada: '2026-10-01', fechaCita: '20-12' }), // Cita futura: nada.
+    ];
+    expect(calcularTotales(lista, REF)).toMatchObject({ semana: 1, mes: 1, sinFecha: 0 });
+    expect(filtrarPorAviso(lista, 'semana', REF).map((c) => c.id)).toEqual(['b']);
+    expect(filtrarPorAviso(lista, 'mes', REF).map((c) => c.id)).toEqual(['c']);
   });
 });
