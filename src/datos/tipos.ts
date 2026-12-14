@@ -28,6 +28,7 @@ export interface Coche {
   estado: string; // "Estado tras semana": texto libre.
   observaciones: string; // Notas libres.
   creado: string; // Momento en que se apuntó (ISO), para saber el orden real de alta.
+  pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 
 // Todos los datos de la app juntos (lo que se guarda y lo que va en una copia).

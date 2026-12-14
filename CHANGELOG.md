@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.6.0 · Marcar «espera taller» y notas rápidas
+
+*14 de diciembre de 2026*
+
+- **Marcar coches desde la lista**: cada fila tiene un botón «Espera taller» para señalar que el coche se puede cerrar y está a la espera de confirmación del taller, sin abrir el formulario. La fila se resalta en verde azulado con la etiqueta «Se puede cerrar · espera taller»; se desmarca tocando el botón otra vez (o con «Deshacer»).
+- **Nueva ficha «Espera taller»** arriba, con su cuenta, que filtra la lista para ver solo los marcados.
+- **Observaciones rápidas**: tocando las observaciones de una fila (o «+ nota» si está vacía) se editan allí mismo; Intro o salir del campo guarda, Escape cancela. Sale «Deshacer».
+- La marca va en las copias de seguridad (las copias antiguas se leen igual) y en el CSV (columna «ESPERA TALLER»). Importar hojas o carátulas nunca la cambia. Los datos guardados se migran solos (formato 3).
+- **El tiempo se cuenta desde la cita**: si la fecha de cita trae una fecha legible («LUNES 30-11», «15/12», «04-12-26»...), los días y los avisos de 1 semana / 1 mes (y las fichas «+1 semana» y «+1 mes») se cuentan desde ella y no desde la entrada. Una cita futura no da aviso y se ve como «cita en 3 días»; una pasada, como «12 días · cita». Si el texto no tiene fecha («PEND. ACEPTAR FRANQUICIA»...), se sigue contando desde la entrada. El formulario muestra bajo la cita la fecha entendida. El orden de «Por fecha» sigue siendo por fecha de entrada.
+
+---
+
 ## 1.5.0 · Importar carátulas en PDF
 
 *9 de diciembre de 2026*

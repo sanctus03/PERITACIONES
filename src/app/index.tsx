@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
 // selector de vista Por taller / Por fecha) y debajo la lista, que es lo único
-// que se desplaza. Tocar "+1 semana" o "+1 mes" filtra la lista. Desde aquí se abren los
+// que se desplaza. Tocar "+1 semana", "+1 mes" o "Espera taller" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
@@ -102,6 +102,8 @@ export default function Pantalla() {
   const coches = useAlmacen((s) => s.coches);
   const restaurarCoche = useAlmacen((s) => s.restaurarCoche);
   const restaurarTaller = useAlmacen((s) => s.restaurarTaller);
+  const alternarPendienteTaller = useAlmacen((s) => s.alternarPendienteTaller);
+  const guardarObservaciones = useAlmacen((s) => s.guardarObservaciones);
 
   // Buscador y vista.
   const [busqueda, setBusqueda] = useState('');
@@ -210,6 +212,22 @@ export default function Pantalla() {
   // Tras cerrar un coche.
   const alCerrarCoche = (coche: Coche) =>
     setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado`.trim(), accion: () => restaurarCoche(coche) });
+  // Marca o desmarca un coche como «espera taller» desde la lista (se deshace tocando el botón otra vez o con «Deshacer»).
+  const alternarMarca = (id: string) => {
+    const nueva = alternarPendienteTaller(id);
+    const coche = useAlmacen.getState().coches.find((c) => c.id === id);
+    if (nueva === undefined || !coche) return;
+    setDeshacer({
+      texto: `${`${coche.modelo} ${coche.matricula}`.trim()} ${nueva ? 'marcado: se puede cerrar, espera taller' : 'ya no espera al taller'}`,
+      accion: () => alternarPendienteTaller(id),
+    });
+  };
+  // Guarda observaciones escritas en la propia fila.
+  const guardarNota = (id: string, texto: string) => {
+    const anterior = guardarObservaciones(id, texto);
+    if (anterior === undefined) return;
+    setDeshacer({ texto: 'Observaciones guardadas', accion: () => guardarObservaciones(id, anterior) });
+  };
   // Tras borrar un taller y sus coches (deshacer los repone sin duplicar: restaurar filtra por id).
   const alBorrarTallerConCoches = (taller: Taller, cochesTaller: Coche[]) =>
     setDeshacer({
@@ -240,6 +258,8 @@ export default function Pantalla() {
     busqueda,
     tabla,
     filtro,
+    onAlternarMarca: alternarMarca,
+    onGuardarObservaciones: guardarNota,
     onAbrirCoche: (id: string) => {
       setIdCoche(id);
       setTallerInicial(null);
@@ -290,6 +310,15 @@ export default function Pantalla() {
               activa={filtro === 'mes'}
               onPress={() => alternarFiltro('mes')}
             />
+            <Ficha
+              valor={totales.esperaTaller}
+              texto="Espera taller"
+              etiqueta={`${totales.esperaTaller} marcados: se pueden cerrar, esperan confirmación del taller`}
+              color={colores.espera}
+              suave={colores.esperaSuave}
+              activa={filtro === 'taller'}
+              onPress={() => alternarFiltro('taller')}
+            />
             <Ficha valor={totales.talleres} texto="Talleres" etiqueta={`${totales.talleres} talleres con coches`} />
           </View>
           {/* Filtro activo y coches sin fecha (solo si hay algo que decir). */}
@@ -302,7 +331,7 @@ export default function Pantalla() {
                   onPress={() => setFiltro(null)}
                   style={[estilos.quitarFiltro, { backgroundColor: colores.primario }]}
                 >
-                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : '+1 mes'}</Text>
+                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : filtro === 'mes' ? '+1 mes' : 'espera taller'}</Text>
                   <Ionicons name="close-circle" size={18} color={colores.sobrePrimario} />
                   <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Quitar filtro</Text>
                 </Pressable>

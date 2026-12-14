@@ -40,7 +40,29 @@ describe('copia de seguridad', () => {
   });
 });
 
+describe('marca «espera taller» en la copia', () => {
+  it('se guarda y se recupera', () => {
+    const marcados: Datos = { ...datos, coches: [{ ...datos.coches[0], pendienteTaller: true }] };
+    expect(leerCopia(crearCopia(marcados)).coches[0].pendienteTaller).toBe(true);
+  });
+  it('una copia antigua sin el campo se lee sin marca', () => {
+    const vieja = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: datos.coches });
+    expect(leerCopia(vieja).coches[0].pendienteTaller).toBeUndefined();
+  });
+  it('un valor que no es true se ignora', () => {
+    const rara = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: [{ ...datos.coches[0], pendienteTaller: 'sí' }] });
+    expect(leerCopia(rara).coches[0].pendienteTaller).toBeUndefined();
+  });
+});
+
 describe('crearCsv', () => {
+  it('añade la columna ESPERA TALLER (SÍ si está marcado, vacía si no)', () => {
+    const marcados: Datos = { ...datos, coches: [datos.coches[0], { ...datos.coches[0], id: 'c2', pendienteTaller: true }] };
+    const filas = crearCsv(marcados).split('\r\n');
+    expect(filas[0].endsWith('"OBSERVACIONES";"ESPERA TALLER"')).toBe(true);
+    expect(filas[1].endsWith(';""')).toBe(true);
+    expect(filas[2].endsWith(';"SÍ"')).toBe(true);
+  });
   it('lleva BOM, cabecera y separador ";"', () => {
     const csv = crearCsv(datos);
     expect(csv.startsWith('﻿"Nº SINIESTRO";"TALLER";"TELÉFONO TALLER"')).toBe(true);

@@ -256,3 +256,69 @@ describe('migración del almacén (versión 1 → 2)', () => {
     expect(migrarAlmacen(undefined, 1)).toEqual({ talleres: [], coches: [] });
   });
 });
+
+describe('marca «espera taller» y observaciones rápidas', () => {
+  // Un taller y un coche de ejemplo.
+  const crear = () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'A', telefono: '' });
+    const id = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, observaciones: 'inicial' });
+    return { t, id };
+  };
+  const coche = (id: string) => useAlmacen.getState().coches.find((c) => c.id === id);
+  it('alternarPendienteTaller marca y desmarca, y devuelve la marca nueva', () => {
+    const { id } = crear();
+    expect(coche(id)?.pendienteTaller).toBeFalsy();
+    expect(useAlmacen.getState().alternarPendienteTaller(id)).toBe(true);
+    expect(coche(id)?.pendienteTaller).toBe(true);
+    expect(useAlmacen.getState().alternarPendienteTaller(id)).toBe(false);
+    expect(coche(id)?.pendienteTaller).toBe(false);
+    expect(useAlmacen.getState().alternarPendienteTaller('no-existe')).toBeUndefined();
+  });
+  it('guardarObservaciones cambia solo las observaciones y devuelve las anteriores', () => {
+    const { id } = crear();
+    const antes = coche(id);
+    expect(useAlmacen.getState().guardarObservaciones(id, '  llamar al taller  ')).toBe('inicial');
+    expect(coche(id)).toEqual({ ...antes, observaciones: 'llamar al taller' });
+    expect(useAlmacen.getState().guardarObservaciones('no-existe', 'x')).toBeUndefined();
+  });
+  it('editar el coche desde el formulario conserva la marca', () => {
+    const { t, id } = crear();
+    useAlmacen.getState().alternarPendienteTaller(id);
+    useAlmacen.getState().guardarCoche({ ...base, tallerId: t, estado: 'ok' }, id);
+    expect(coche(id)?.pendienteTaller).toBe(true);
+    expect(coche(id)?.estado).toBe('OK');
+  });
+  it('importar «añadir» mantiene la marca del coche que ya estaba y no marca los nuevos', () => {
+    const { t, id } = crear();
+    useAlmacen.getState().alternarPendienteTaller(id);
+    const archivo = {
+      talleres: [{ id: 'x', nombre: 'A', telefono: '' }],
+      coches: [
+        { ...base, id: 'k1', tallerId: 'x', creado: '', fechaEntrada: '2026-12-01' },
+        { ...base, id: 'k2', tallerId: 'x', creado: '', matricula: '9999 zzz' },
+      ],
+    };
+    useAlmacen.getState().importar(archivo, 'añadir');
+    expect(coche(id)?.pendienteTaller).toBe(true);
+    expect(coche(id)?.fechaEntrada).toBe('2026-12-01');
+    const nuevo = useAlmacen.getState().coches.find((c) => c.matricula === '9999ZZZ');
+    expect(nuevo?.pendienteTaller).toBeFalsy();
+    expect(t).toBeTruthy();
+  });
+});
+
+describe('migración del almacén (versión 2 → 3)', () => {
+  const datos2 = {
+    talleres: [{ id: 't', nombre: 'A', telefono: '' }],
+    coches: [{ id: 'c', tallerId: 't', siniestros: ['5'], modelo: 'X', matricula: '1', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: 'nota', creado: '' }],
+  };
+  it('deja los coches sin marcar y sin tocar nada más', () => {
+    const r = migrarAlmacen(datos2, 2);
+    expect(r.coches[0]).toEqual({ ...datos2.coches[0], pendienteTaller: false });
+    expect(r.talleres).toEqual(datos2.talleres);
+  });
+  it('desde la versión 3 conserva la marca', () => {
+    const marcado = { ...datos2, coches: [{ ...datos2.coches[0], pendienteTaller: true }] };
+    expect(migrarAlmacen(marcado, 3).coches[0].pendienteTaller).toBe(true);
+  });
+});

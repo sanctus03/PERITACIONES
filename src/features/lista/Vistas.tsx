@@ -39,7 +39,9 @@ function Vacio({ busqueda, filtro }: { busqueda: string; filtro: FiltroAviso }) 
   const texto = busqueda
     ? 'Nada coincide con la búsqueda.'
     : filtro
-      ? `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : '1 mes'}. ¡Todo al día!`
+      ? filtro === 'taller'
+        ? 'Ningún coche marcado a la espera del taller.'
+        : `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : '1 mes'}. ¡Todo al día!`
       : 'Aún no hay coches. Pulsa «+ Coche» para apuntar el primero.';
   // Dibujo.
   return (
@@ -58,10 +60,12 @@ interface Props {
   tabla: boolean; // ¿Pantalla ancha?
   filtro: FiltroAviso; // Filtro por aviso activo (solo para el mensaje de lista vacía).
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
+  onAlternarMarca: (id: string) => void; // Al pulsar «Espera taller» en una fila.
+  onGuardarObservaciones: (id: string, texto: string) => void; // Al guardar observaciones editadas en una fila.
 }
 
 // Vista "Por taller".
-export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
+export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
   mostrarVacios: boolean; // ¿Se ven los talleres sin coches?
   onEditarTaller: (id: string) => void; // Al pulsar "Editar" en un taller.
   onNuevoCoche: (tallerId: string) => void; // Al pulsar "+ Coche" en un taller.
@@ -109,7 +113,14 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
           </View>
           {/* Sus coches. */}
           {suyos.map((coche) => (
-            <FilaCoche key={coche.id} coche={coche} tabla={tabla} onPress={() => onAbrirCoche(coche.id)} />
+            <FilaCoche
+              key={coche.id}
+              coche={coche}
+              tabla={tabla}
+              onPress={() => onAbrirCoche(coche.id)}
+              onAlternarMarca={() => onAlternarMarca(coche.id)}
+              onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
+            />
           ))}
         </View>
       ))}
@@ -118,7 +129,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
 }
 
 // Vista "Por fecha".
-export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche }: Props) {
+export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones }: Props) {
   // Colores.
   const { colores } = useTema();
   // Talleres por id.
@@ -138,6 +149,8 @@ export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbr
           taller={porId.get(coche.tallerId) ?? { id: '', nombre: '(SIN TALLER)', telefono: '' }}
           tabla={tabla}
           onPress={() => onAbrirCoche(coche.id)}
+          onAlternarMarca={() => onAlternarMarca(coche.id)}
+          onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
         />
       ))}
     </View>

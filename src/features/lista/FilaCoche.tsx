@@ -8,10 +8,12 @@
 // =============================================================================
 
 // Componentes básicos.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 // Cálculos de fechas y avisos.
-import { avisoCoche, diasDesdeEntrada, fechaCorta, textoDias, textoDiasExactos, TEXTO_AVISO, type Aviso } from '@/datos/calculos';
+import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoDiasExactos, TEXTO_AVISO, type Aviso } from '@/datos/calculos';
 // Tipos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
@@ -30,6 +32,103 @@ export function PastillaAviso({ aviso }: { aviso: Aviso }) {
     <View style={[estilos.pastilla, { backgroundColor: grave ? colores.graveSuave : colores.avisoSuave }]}>
       <Text style={[estilos.textoPastilla, { color: grave ? colores.grave : colores.aviso }]}>⚠ {TEXTO_AVISO[aviso]}</Text>
     </View>
+  );
+}
+
+// Texto de la marca «espera taller» que sale en las filas marcadas.
+const TEXTO_ESPERA = 'Se puede cerrar · espera taller';
+// Ancho fijo de la columna del botón «Espera taller» en la tabla.
+const ANCHO_MARCA = 112;
+
+// Botón pequeño que marca o desmarca el coche como «se puede cerrar, espera confirmación del taller».
+// Es un Pressable propio dentro de la fila: al tocarlo NO se abre el formulario del coche.
+function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => void }) {
+  // Colores.
+  const { colores } = useTema();
+  // Dibujo.
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={marcado ? 'Quitar la marca «se puede cerrar, espera taller»' : 'Marcar «se puede cerrar, espera taller»'}
+      accessibilityState={{ selected: marcado }}
+      hitSlop={6}
+      onPress={(e) => {
+        // Que el toque no llegue a la fila (no abrir el formulario).
+        e.stopPropagation();
+        onPress();
+      }}
+      style={[estilos.botonEspera, marcado ? { backgroundColor: colores.espera, borderColor: colores.espera } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
+    >
+      <Ionicons name={marcado ? 'checkmark-circle' : 'flag-outline'} size={15} color={marcado ? colores.tarjeta : colores.espera} />
+      <Text style={[estilos.textoEspera, { color: marcado ? colores.tarjeta : colores.espera }]} numberOfLines={1}>
+        Espera taller
+      </Text>
+    </Pressable>
+  );
+}
+
+// Observaciones editables en la propia lista. Tocar el texto (o «+ nota» si está vacío) lo convierte en un
+// campo de texto: Intro o salir del campo guarda, Escape cancela (en web). No abre el formulario del coche.
+function Nota({ valor, onGuardar, estilo }: { valor: string; onGuardar: (texto: string) => void; estilo: object }) {
+  // Colores.
+  const { colores } = useTema();
+  // ¿Se está editando y qué se lleva escrito?
+  const [editando, setEditando] = useState(false);
+  const [borrador, setBorrador] = useState('');
+  // Para no guardar dos veces (Intro y luego la salida del campo) ni guardar al cancelar.
+  const terminado = useRef(false);
+
+  // Empieza a editar.
+  const empezar = () => {
+    terminado.current = false;
+    setBorrador(valor);
+    setEditando(true);
+  };
+  // Termina: con guardar=true se guarda (solo si cambió); si no, se descarta.
+  const terminar = (guardar: boolean) => {
+    if (terminado.current) return;
+    terminado.current = true;
+    setEditando(false);
+    if (guardar && borrador.trim() !== valor.trim()) onGuardar(borrador);
+  };
+
+  // Editando: campo de una línea. El contenedor Pressable frena los toques para que no lleguen a la fila.
+  if (editando) {
+    return (
+      <Pressable onPress={(e) => e.stopPropagation()} style={estilos.nota}>
+        <TextInput
+          accessibilityLabel="Observaciones"
+          autoFocus
+          value={borrador}
+          onChangeText={setBorrador}
+          onSubmitEditing={() => terminar(true)}
+          onBlur={() => terminar(true)}
+          onKeyPress={(e) => {
+            // Escape cancela (solo hay teclado en la web).
+            if (Platform.OS === 'web' && e.nativeEvent.key === 'Escape') terminar(false);
+          }}
+          returnKeyType="done"
+          blurOnSubmit
+          placeholder="Observaciones…"
+          placeholderTextColor={colores.textoSecundario}
+          style={[estilos.campoNota, { color: colores.texto, borderColor: colores.primario, backgroundColor: colores.tarjeta }]}
+        />
+      </Pressable>
+    );
+  }
+  // Con texto: se ve y, al tocarlo, se edita.
+  if (valor) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={`Observaciones: ${valor}. Tocar para editar`} onPress={(e) => { e.stopPropagation(); empezar(); }} style={estilos.nota}>
+        <Text style={estilo}>{valor}</Text>
+      </Pressable>
+    );
+  }
+  // Vacío: pequeño «+ nota».
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Añadir observaciones" hitSlop={6} onPress={(e) => { e.stopPropagation(); empezar(); }} style={estilos.nota}>
+      <Text style={[estilos.pequeno, { color: colores.primario, fontWeight: '600' }]}>+ nota</Text>
+    </Pressable>
   );
 }
 
@@ -68,6 +167,8 @@ export function CabeceraTabla({ columnas }: { columnas: [string, number][] }) {
           {nombre}
         </Text>
       ))}
+      {/* Columna del botón «Espera taller». */}
+      <Text style={[estilos.textoCabecera, { width: ANCHO_MARCA, color: colores.textoSecundario }]}>Marca</Text>
     </View>
   );
 }
@@ -78,14 +179,18 @@ interface Props {
   taller?: Taller; // Su taller (solo en la vista "Por fecha").
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
+  onAlternarMarca: () => void; // Al pulsar «Espera taller» (marca o desmarca).
+  onGuardarObservaciones: (texto: string) => void; // Al guardar las observaciones editadas en la propia fila.
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
+export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGuardarObservaciones }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
-  const dias = diasDesdeEntrada(coche);
+  // Los días se cuentan desde la cita si se entiende una fecha en ella; si no, desde la entrada.
+  const dias = diasDesdeBase(coche);
+  const origen = fechaBase(coche).origen;
   const aviso = avisoCoche(coche);
   // Color de los días exactos (columna «Aviso»): naranja desde 7 días, rojo desde 1 mes o sin fecha; si no, normal.
   const colorDias = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : colores.texto;
@@ -93,7 +198,7 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
   const entrada = (
     <View>
       <Text style={[estilos.texto, { color: colores.texto }]}>{coche.fechaEntrada ? fechaCorta(coche.fechaEntrada) : '—'}</Text>
-      {dias !== null && !taller ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{textoDias(dias)}</Text> : null}
+      {dias !== null && !taller ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{textoDiasBase(dias, origen)}</Text> : null}
     </View>
   );
   // Números de siniestro: uno por línea (si el coche tiene varios, salen todos en columna).
@@ -110,9 +215,19 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
   const estiloTexto = [estilos.texto, { color: colores.texto }];
   const estiloSecundario = [estilos.pequeno, { color: colores.textoSecundario }];
   // Barra fina de color a la izquierda: naranja (1 semana) o roja (1 mes o sin fecha); sin aviso, transparente.
-  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : 'transparent';
+  // Marcado «espera taller»: fondo verde azulado suave y, si no hay aviso, su propia barra (el aviso tiene prioridad en la barra).
+  const marcado = !!coche.pendienteTaller;
+  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : marcado ? colores.espera : 'transparent';
+  // Fondo de la fila: normal, pulsada/ratón encima, o marcada.
+  const fondo = (activa: boolean) => (activa ? colores.relleno : marcado ? colores.esperaSuave : colores.tarjeta);
+  // Etiqueta pequeña de las filas marcadas.
+  const etiquetaEspera = marcado ? (
+    <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.espera }]}>{TEXTO_ESPERA}</Text>
+  ) : null;
+  // Observaciones editables.
+  const estiloNota = [estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }];
   // Texto de accesibilidad: todo lo importante en una frase.
-  const descripcion = `${coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(', ')}, ` : ''}${coche.modelo} ${coche.matricula}${dias !== null ? `, entrada ${textoDias(dias)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}`;
+  const descripcion = `${coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(', ')}, ` : ''}${coche.modelo} ${coche.matricula}${dias !== null ? `, ${origen === 'cita' ? '' : 'entrada '}${textoDiasBase(dias, origen)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}${marcado ? `, ${TEXTO_ESPERA}` : ''}`;
 
   // Vista de tabla (ordenador).
   if (tabla) {
@@ -126,11 +241,14 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
         onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
           estilos.fila,
-          { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: pressed || hovered ? colores.relleno : colores.tarjeta },
+          { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed || !!hovered) },
         ]}
       >
         <View style={{ flex: columnas[0][1] }}>{siniestros}</View>
-        <Text style={[estiloTexto, estilos.negrita, { flex: columnas[1][1] }]}>{coche.modelo}</Text>
+        <View style={{ flex: columnas[1][1] }}>
+          <Text style={[estiloTexto, estilos.negrita]}>{coche.modelo}</Text>
+          {etiquetaEspera}
+        </View>
         <Text style={[estiloTexto, estilos.matricula, { flex: columnas[2][1] }]}>{coche.matricula}</Text>
         {taller ? (
           <>
@@ -142,17 +260,21 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
             <Text style={[estiloTexto, { flex: columnas[5][1] }]}>{coche.fechaCita}</Text>
             {/* Aviso: días exactos desde la entrada (grandes y con el color del aviso), la pastilla y, pequeño, el estado si lo hay. */}
             <View style={{ flex: columnas[6][1], gap: ESPACIO.xs }}>
-              <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias)}</Text>
+              <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text>
               <PastillaAviso aviso={aviso} />
               {coche.estado ? <Text style={estiloSecundario}>{coche.estado}</Text> : null}
             </View>
-            <Text style={[estiloSecundario, { flex: columnas[7][1], fontSize: 14 }]}>{coche.observaciones}</Text>
+            <View style={{ flex: columnas[7][1] }}>
+              <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
+            </View>
           </>
         ) : (
           <>
             <View style={{ flex: columnas[3][1] }}>{entrada}</View>
             <Text style={[estiloTexto, { flex: columnas[4][1] }]}>{coche.fechaCita}</Text>
-            <Text style={[estiloSecundario, { flex: columnas[5][1], fontSize: 14 }]}>{coche.observaciones}</Text>
+            <View style={{ flex: columnas[5][1] }}>
+              <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
+            </View>
             <Text style={[estiloTexto, { flex: columnas[6][1] }]}>{coche.taxiDiaLibre}</Text>
             <View style={{ flex: columnas[7][1], gap: ESPACIO.xs }}>
               {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
@@ -160,6 +282,10 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
             </View>
           </>
         )}
+        {/* Botón «Espera taller» (no abre el formulario). */}
+        <View style={{ width: ANCHO_MARCA }}>
+          <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+        </View>
       </Pressable>
     );
   }
@@ -172,13 +298,17 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
       onPress={onPress}
       style={({ pressed }) => [
         estilos.ficha,
-        { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: pressed ? colores.relleno : colores.tarjeta },
+        { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed) },
       ]}
     >
-      {/* Siniestros, en su propia línea arriba del todo. */}
-      {coche.siniestros.length > 0 ? (
-        <Text style={[estiloSecundario, estilos.siniestro]}>Siniestro {coche.siniestros.join(' · ')}</Text>
-      ) : null}
+      {/* Siniestros arriba del todo, y a la derecha el botón «Espera taller» (no abre el formulario). */}
+      <View style={estilos.lineaFicha}>
+        <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible]}>
+          {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}
+        </Text>
+        <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+      </View>
+      {etiquetaEspera}
       {/* Primera línea: modelo y matrícula. */}
       <View style={estilos.lineaFicha}>
         <Text style={[estiloTexto, estilos.negrita, estilos.flexible]} numberOfLines={1}>
@@ -189,7 +319,7 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
       {/* Segunda línea: entrada, taller (en "Por fecha"), taxi y cita. */}
       <Text style={estiloSecundario}>
         {[
-          coche.fechaEntrada ? `Entrada ${fechaCorta(coche.fechaEntrada)} (${textoDias(dias)})` : 'Sin fecha de entrada',
+          coche.fechaEntrada ? `Entrada ${fechaCorta(coche.fechaEntrada)} (${textoDiasBase(dias, origen)})` : 'Sin fecha de entrada',
           taller ? `${taller.nombre}${taller.telefono ? ` · ${taller.telefono}` : ''}` : '',
           coche.taxiDiaLibre ? `Taxi libre ${coche.taxiDiaLibre}` : '',
           coche.fechaCita ? `Cita ${coche.fechaCita}` : '',
@@ -198,9 +328,9 @@ export function FilaCoche({ coche, taller, tabla, onPress }: Props) {
           .join(' · ')}
       </Text>
       {/* En «Por fecha», los días exactos con el color del aviso. */}
-      {taller ? <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias)}</Text> : null}
+      {taller ? <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text> : null}
       {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
-      {coche.observaciones ? <Text style={[estiloSecundario, { fontSize: 14 }]}>{coche.observaciones}</Text> : null}
+      <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
       {aviso && aviso !== 'sin-fecha' ? <PastillaAviso aviso={aviso} /> : null}
     </Pressable>
   );
@@ -220,6 +350,11 @@ const estilos = StyleSheet.create({
   ficha: { paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.m - 2, gap: 3, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: 4 },
   lineaFicha: { flexDirection: 'row', gap: ESPACIO.s, alignItems: 'baseline', justifyContent: 'space-between' },
   flexible: { flex: 1 },
+  botonEspera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 8, minHeight: 28 },
+  textoEspera: { fontSize: 12, fontWeight: '700' },
+  etiquetaEspera: { fontWeight: '700' },
+  nota: { alignSelf: 'stretch', minHeight: 24, justifyContent: 'center' },
+  campoNota: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 14 },
   pastilla: { alignSelf: 'flex-start', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
   textoPastilla: { fontSize: 12, fontWeight: '700' },
 });
