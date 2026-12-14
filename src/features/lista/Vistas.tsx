@@ -40,7 +40,7 @@ function Vacio({ busqueda, filtro }: { busqueda: string; filtro: FiltroAviso }) 
     ? 'Nada coincide con la búsqueda.'
     : filtro
       ? filtro === 'taller'
-        ? 'Ningún coche marcado a la espera del taller.'
+        ? 'Ningún coche marcado como conf. cierre.'
         : `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : '1 mes'}. ¡Todo al día!`
       : 'Aún no hay coches. Pulsa «+ Coche» para apuntar el primero.';
   // Dibujo.
@@ -60,7 +60,7 @@ interface Props {
   tabla: boolean; // ¿Pantalla ancha?
   filtro: FiltroAviso; // Filtro por aviso activo (solo para el mensaje de lista vacía).
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
-  onAlternarMarca: (id: string) => void; // Al pulsar «Espera taller» en una fila.
+  onAlternarMarca: (id: string) => void; // Al pulsar «Conf. cierre» en una fila.
   onGuardarObservaciones: (id: string, texto: string) => void; // Al guardar observaciones editadas en una fila.
 }
 

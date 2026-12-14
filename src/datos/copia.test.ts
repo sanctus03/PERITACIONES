@@ -40,7 +40,7 @@ describe('copia de seguridad', () => {
   });
 });
 
-describe('marca «espera taller» en la copia', () => {
+describe('marca «conf. cierre» en la copia', () => {
   it('se guarda y se recupera', () => {
     const marcados: Datos = { ...datos, coches: [{ ...datos.coches[0], pendienteTaller: true }] };
     expect(leerCopia(crearCopia(marcados)).coches[0].pendienteTaller).toBe(true);
@@ -56,10 +56,10 @@ describe('marca «espera taller» en la copia', () => {
 });
 
 describe('crearCsv', () => {
-  it('añade la columna ESPERA TALLER (SÍ si está marcado, vacía si no)', () => {
+  it('añade la columna CONF. CIERRE (SÍ si está marcado, vacía si no)', () => {
     const marcados: Datos = { ...datos, coches: [datos.coches[0], { ...datos.coches[0], id: 'c2', pendienteTaller: true }] };
     const filas = crearCsv(marcados).split('\r\n');
-    expect(filas[0].endsWith('"OBSERVACIONES";"ESPERA TALLER"')).toBe(true);
+    expect(filas[0].endsWith('"OBSERVACIONES";"CONF. CIERRE"')).toBe(true);
     expect(filas[1].endsWith(';""')).toBe(true);
     expect(filas[2].endsWith(';"SÍ"')).toBe(true);
   });
