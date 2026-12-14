@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.6.1 · «Conf. cierre» en amarillo
+
+*14 de diciembre de 2026*
+
+- La marca «Espera taller» pasa a llamarse **«Conf. cierre»** (botón de la fila, etiqueta, ficha de arriba, filtro, avisos de «Deshacer», mensaje de lista vacía y columna «CONF. CIERRE» del CSV).
+- Las filas marcadas se resaltan ahora en **amarillo** (antes verde azulado), claramente distinto del naranja del aviso de 1 semana, en el tema claro y en el oscuro. El botón marcado lleva texto e icono oscuros para leerse bien.
+- Solo cambian textos y colores: los datos guardados y las copias de seguridad son los mismos (sin migración).
+
+---
+
 ## 1.6.0 · Marcar «espera taller» y notas rápidas
 
 *14 de diciembre de 2026*

@@ -27,8 +27,10 @@ export interface Colores {
   avisoSuave: string; // Fondo del aviso naranja.
   grave: string; // Rojo: pasado 1 mes, sin fecha, borrar.
   graveSuave: string; // Fondo del aviso rojo.
-  espera: string; // Verde azulado: coche marcado «se puede cerrar, espera confirmación del taller».
-  esperaSuave: string; // Fondo de la fila marcada.
+  cierre: string; // Amarillo (texto, icono y borde): coche marcado «conf. cierre».
+  cierreSuave: string; // Fondo amarillo de la fila marcada.
+  cierreRelleno: string; // Amarillo intenso: relleno del botón marcado.
+  sobreCierre: string; // Texto e icono oscuros encima del relleno amarillo.
   velo: string; // Fondo oscurecido detrás de las ventanas.
 }
 
@@ -47,8 +49,10 @@ const CLARO: Colores = {
   avisoSuave: '#FFF0E0',
   grave: '#C62828',
   graveSuave: '#FDE8E8',
-  espera: '#00796B',
-  esperaSuave: '#E0F4F1',
+  cierre: '#8A6D00',
+  cierreSuave: '#FFF6C2',
+  cierreRelleno: '#F5C400',
+  sobreCierre: '#1F1700',
   velo: 'rgba(10, 20, 35, 0.45)',
 };
 
@@ -67,8 +71,10 @@ const OSCURO: Colores = {
   avisoSuave: '#3A2410',
   grave: '#FF6B6B',
   graveSuave: '#3D1717',
-  espera: '#4DD0C0',
-  esperaSuave: '#10312D',
+  cierre: '#FFD84D',
+  cierreSuave: '#3A3110',
+  cierreRelleno: '#FFD84D',
+  sobreCierre: '#1F1700',
   velo: 'rgba(0, 0, 0, 0.6)',
 };
 

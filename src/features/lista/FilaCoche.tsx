@@ -35,12 +35,12 @@ export function PastillaAviso({ aviso }: { aviso: Aviso }) {
   );
 }
 
-// Texto de la marca «espera taller» que sale en las filas marcadas.
-const TEXTO_ESPERA = 'Se puede cerrar · espera taller';
-// Ancho fijo de la columna del botón «Espera taller» en la tabla.
+// Texto de la marca «conf. cierre» que sale en las filas marcadas.
+const TEXTO_ESPERA = 'Conf. cierre';
+// Ancho fijo de la columna del botón «Conf. cierre» en la tabla.
 const ANCHO_MARCA = 112;
 
-// Botón pequeño que marca o desmarca el coche como «se puede cerrar, espera confirmación del taller».
+// Botón pequeño que marca o desmarca el coche como «conf. cierre» (se puede cerrar, a la espera de confirmación).
 // Es un Pressable propio dentro de la fila: al tocarlo NO se abre el formulario del coche.
 function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => void }) {
   // Colores.
@@ -49,7 +49,7 @@ function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => vo
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={marcado ? 'Quitar la marca «se puede cerrar, espera taller»' : 'Marcar «se puede cerrar, espera taller»'}
+      accessibilityLabel={marcado ? 'Quitar conf. cierre' : 'Marcar conf. cierre'}
       accessibilityState={{ selected: marcado }}
       hitSlop={6}
       onPress={(e) => {
@@ -57,11 +57,11 @@ function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => vo
         e.stopPropagation();
         onPress();
       }}
-      style={[estilos.botonEspera, marcado ? { backgroundColor: colores.espera, borderColor: colores.espera } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
+      style={[estilos.botonEspera, marcado ? { backgroundColor: colores.cierreRelleno, borderColor: colores.cierre } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
     >
-      <Ionicons name={marcado ? 'checkmark-circle' : 'flag-outline'} size={15} color={marcado ? colores.tarjeta : colores.espera} />
-      <Text style={[estilos.textoEspera, { color: marcado ? colores.tarjeta : colores.espera }]} numberOfLines={1}>
-        Espera taller
+      <Ionicons name={marcado ? 'checkmark-circle' : 'flag-outline'} size={15} color={marcado ? colores.sobreCierre : colores.cierre} />
+      <Text style={[estilos.textoEspera, { color: marcado ? colores.sobreCierre : colores.cierre }]} numberOfLines={1}>
+        Conf. cierre
       </Text>
     </Pressable>
   );
@@ -167,7 +167,7 @@ export function CabeceraTabla({ columnas }: { columnas: [string, number][] }) {
           {nombre}
         </Text>
       ))}
-      {/* Columna del botón «Espera taller». */}
+      {/* Columna del botón «Conf. cierre». */}
       <Text style={[estilos.textoCabecera, { width: ANCHO_MARCA, color: colores.textoSecundario }]}>Marca</Text>
     </View>
   );
@@ -179,7 +179,7 @@ interface Props {
   taller?: Taller; // Su taller (solo en la vista "Por fecha").
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
-  onAlternarMarca: () => void; // Al pulsar «Espera taller» (marca o desmarca).
+  onAlternarMarca: () => void; // Al pulsar «Conf. cierre» (marca o desmarca).
   onGuardarObservaciones: (texto: string) => void; // Al guardar las observaciones editadas en la propia fila.
 }
 
@@ -215,14 +215,14 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
   const estiloTexto = [estilos.texto, { color: colores.texto }];
   const estiloSecundario = [estilos.pequeno, { color: colores.textoSecundario }];
   // Barra fina de color a la izquierda: naranja (1 semana) o roja (1 mes o sin fecha); sin aviso, transparente.
-  // Marcado «espera taller»: fondo verde azulado suave y, si no hay aviso, su propia barra (el aviso tiene prioridad en la barra).
+  // Marcado «conf. cierre»: fondo amarillo suave y, si no hay aviso, su propia barra (el aviso tiene prioridad en la barra).
   const marcado = !!coche.pendienteTaller;
-  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : marcado ? colores.espera : 'transparent';
+  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : marcado ? colores.cierre : 'transparent';
   // Fondo de la fila: normal, pulsada/ratón encima, o marcada.
-  const fondo = (activa: boolean) => (activa ? colores.relleno : marcado ? colores.esperaSuave : colores.tarjeta);
+  const fondo = (activa: boolean) => (activa ? colores.relleno : marcado ? colores.cierreSuave : colores.tarjeta);
   // Etiqueta pequeña de las filas marcadas.
   const etiquetaEspera = marcado ? (
-    <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.espera }]}>{TEXTO_ESPERA}</Text>
+    <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.cierre }]}>{TEXTO_ESPERA}</Text>
   ) : null;
   // Observaciones editables.
   const estiloNota = [estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }];
@@ -282,7 +282,7 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
             </View>
           </>
         )}
-        {/* Botón «Espera taller» (no abre el formulario). */}
+        {/* Botón «Conf. cierre» (no abre el formulario). */}
         <View style={{ width: ANCHO_MARCA }}>
           <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
         </View>
@@ -301,7 +301,7 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
         { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed) },
       ]}
     >
-      {/* Siniestros arriba del todo, y a la derecha el botón «Espera taller» (no abre el formulario). */}
+      {/* Siniestros arriba del todo, y a la derecha el botón «Conf. cierre» (no abre el formulario). */}
       <View style={estilos.lineaFicha}>
         <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible]}>
           {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}

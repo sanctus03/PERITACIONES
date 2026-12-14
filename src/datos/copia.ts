@@ -106,7 +106,7 @@ export function leerCopia(contenido: string): Datos {
       estado: texto(c.estado, 500),
       observaciones,
       creado: texto(c.creado, 40),
-      // Marca «espera taller»: las copias antiguas no la traen (queda sin marcar).
+      // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
     });
   }
@@ -125,7 +125,7 @@ export function crearCsv(datos: Datos): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'ESPERA TALLER']];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE']];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
   // Una fila por coche.

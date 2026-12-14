@@ -205,7 +205,7 @@ export const useAlmacen = create<Almacen>()(
         const anterior = id ? get().coches.find((c) => c.id === id) : undefined;
         // Id y fecha de alta.
         const idFinal = anterior?.id ?? crearId('c');
-        // La marca «espera taller» no se toca desde el formulario: se conserva la que tenía.
+        // La marca «conf. cierre» no se toca desde el formulario: se conserva la que tenía.
         const marca = datos.pendienteTaller ?? anterior?.pendienteTaller;
         const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...(marca ? { pendienteTaller: true } : null) };
         // Sustituimos o añadimos.

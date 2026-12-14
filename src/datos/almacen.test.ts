@@ -257,7 +257,7 @@ describe('migración del almacén (versión 1 → 2)', () => {
   });
 });
 
-describe('marca «espera taller» y observaciones rápidas', () => {
+describe('marca «conf. cierre» y observaciones rápidas', () => {
   // Un taller y un coche de ejemplo.
   const crear = () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'A', telefono: '' });

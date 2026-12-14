@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
 // selector de vista Por taller / Por fecha) y debajo la lista, que es lo único
-// que se desplaza. Tocar "+1 semana", "+1 mes" o "Espera taller" filtra la lista. Desde aquí se abren los
+// que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
@@ -212,13 +212,13 @@ export default function Pantalla() {
   // Tras cerrar un coche.
   const alCerrarCoche = (coche: Coche) =>
     setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado`.trim(), accion: () => restaurarCoche(coche) });
-  // Marca o desmarca un coche como «espera taller» desde la lista (se deshace tocando el botón otra vez o con «Deshacer»).
+  // Marca o desmarca un coche como «conf. cierre» desde la lista (se deshace tocando el botón otra vez o con «Deshacer»).
   const alternarMarca = (id: string) => {
     const nueva = alternarPendienteTaller(id);
     const coche = useAlmacen.getState().coches.find((c) => c.id === id);
     if (nueva === undefined || !coche) return;
     setDeshacer({
-      texto: `${`${coche.modelo} ${coche.matricula}`.trim()} ${nueva ? 'marcado: se puede cerrar, espera taller' : 'ya no espera al taller'}`,
+      texto: `${`${coche.modelo} ${coche.matricula}`.trim()} ${nueva ? 'marcado: conf. cierre' : 'sin conf. cierre'}`,
       accion: () => alternarPendienteTaller(id),
     });
   };
@@ -312,10 +312,10 @@ export default function Pantalla() {
             />
             <Ficha
               valor={totales.esperaTaller}
-              texto="Espera taller"
-              etiqueta={`${totales.esperaTaller} marcados: se pueden cerrar, esperan confirmación del taller`}
-              color={colores.espera}
-              suave={colores.esperaSuave}
+              texto="Conf. cierre"
+              etiqueta={`${totales.esperaTaller} marcados como conf. cierre`}
+              color={colores.cierre}
+              suave={colores.cierreSuave}
               activa={filtro === 'taller'}
               onPress={() => alternarFiltro('taller')}
             />
@@ -331,7 +331,7 @@ export default function Pantalla() {
                   onPress={() => setFiltro(null)}
                   style={[estilos.quitarFiltro, { backgroundColor: colores.primario }]}
                 >
-                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : filtro === 'mes' ? '+1 mes' : 'espera taller'}</Text>
+                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : filtro === 'mes' ? '+1 mes' : 'conf. cierre'}</Text>
                   <Ionicons name="close-circle" size={18} color={colores.sobrePrimario} />
                   <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Quitar filtro</Text>
                 </Pressable>
