@@ -88,6 +88,12 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
             <Text style={[estilos.nombreTaller, { color: colores.texto }]} accessibilityRole="header">
               {taller.nombre}
             </Text>
+            {/* Taller en excedencia: no cuenta los días ni da avisos. */}
+            {taller.excedencia ? (
+              <View style={[estilos.etiquetaExcedencia, { backgroundColor: colores.relleno }]}>
+                <Text style={[estilos.textoEtiquetaExcedencia, { color: colores.textoSecundario }]}>Excedencia</Text>
+              </View>
+            ) : null}
             {/* Número de coches, en una insignia pequeña. */}
             <View style={[estilos.insignia, { backgroundColor: colores.primario }]}>
               <Text style={[estilos.textoInsignia, { color: colores.sobrePrimario }]} accessibilityLabel={`${suyos.length} ${suyos.length === 1 ? 'coche' : 'coches'}`}>
@@ -117,6 +123,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
             <FilaCoche
               key={coche.id}
               coche={coche}
+              excedencia={!!taller.excedencia}
               tabla={tabla}
               onPress={() => onAbrirCoche(coche.id)}
               onAlternarMarca={() => onAlternarMarca(coche.id)}
@@ -149,6 +156,7 @@ export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbr
           key={coche.id}
           coche={coche}
           taller={porId.get(coche.tallerId) ?? { id: '', nombre: '(SIN TALLER)', telefono: '' }}
+          excedencia={!!porId.get(coche.tallerId)?.excedencia}
           tabla={tabla}
           onPress={() => onAbrirCoche(coche.id)}
           onAlternarMarca={() => onAlternarMarca(coche.id)}
@@ -175,6 +183,8 @@ const estilos = StyleSheet.create({
   },
   nombreTaller: { fontSize: 16, fontWeight: '800', flexShrink: 1 },
   insignia: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center' },
+  etiquetaExcedencia: { borderRadius: RADIO.s, paddingHorizontal: 8, paddingVertical: 2 },
+  textoEtiquetaExcedencia: { fontSize: 12, fontWeight: '700' },
   textoInsignia: { fontSize: 13, fontWeight: '700' },
   llamar: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingRight: ESPACIO.xs },
   telefono: { fontSize: 14, ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : null) } as object,

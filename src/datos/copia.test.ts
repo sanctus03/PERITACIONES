@@ -60,9 +60,9 @@ describe('crearCsv', () => {
   it('añade la columna CONF. CIERRE (SÍ si está marcado, vacía si no)', () => {
     const marcados: Datos = { ...datos, coches: [datos.coches[0], { ...datos.coches[0], id: 'c2', pendienteTaller: true }] };
     const filas = crearCsv(marcados).split('\r\n');
-    expect(filas[0].endsWith('"CONF. CIERRE";"DOCUMENTOS"')).toBe(true);
-    expect(filas[1].endsWith(';"";""')).toBe(true);
-    expect(filas[2].endsWith(';"SÍ";""')).toBe(true);
+    expect(filas[0].endsWith('"CONF. CIERRE";"DOCUMENTOS";"EXCEDENCIA TALLER"')).toBe(true);
+    expect(filas[1].endsWith(';"";"";""')).toBe(true);
+    expect(filas[2].endsWith(';"SÍ";"";""')).toBe(true);
   });
   it('lleva BOM, cabecera y separador ";"', () => {
     const csv = crearCsv(datos);
@@ -121,6 +121,6 @@ describe('documentos en la copia', () => {
     expect(await reunirArchivos(grande.coches)).toMatchObject({ incluidos: 0, omitidosPorTamano: true });
   });
   it('el CSV nombra los tipos de documento', () => {
-    expect(crearCsv(conDocs).split('\r\n')[1].endsWith(';"Rehúse, Peritación"')).toBe(true);
+    expect(crearCsv(conDocs).split('\r\n')[1].endsWith(';"Rehúse, Peritación";""')).toBe(true);
   });
 });

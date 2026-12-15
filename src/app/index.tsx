@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Datos.
 import { useAlmacen, useDatosCargados } from '@/datos/almacen';
-import { calcularTotales, filtrarPorAviso, type FiltroAviso } from '@/datos/calculos';
+import { calcularTotales, filtrarPorAviso, idsExcedencia, type FiltroAviso } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes y tema.
 import { Boton, Chip } from '@/compartido/componentes';
@@ -166,9 +166,11 @@ export default function Pantalla() {
   }, [deshacer]);
 
   // Totales siempre al día: se recalculan con los coches guardados (no se escriben a mano).
-  const totales = useMemo(() => calcularTotales(coches), [coches]);
+  // Talleres en excedencia: sus coches no cuentan el tiempo ni dan aviso.
+  const enExcedencia = useMemo(() => idsExcedencia(talleres), [talleres]);
+  const totales = useMemo(() => calcularTotales(coches, undefined, enExcedencia), [coches, enExcedencia]);
   // Coches que pasan el filtro por aviso (el buscador se aplica después, dentro de las vistas).
-  const cochesVisibles = useMemo(() => filtrarPorAviso(coches, filtro), [coches, filtro]);
+  const cochesVisibles = useMemo(() => filtrarPorAviso(coches, filtro, undefined, enExcedencia), [coches, filtro, enExcedencia]);
   // Tocar una ficha activa su filtro; tocarla otra vez lo quita.
   const alternarFiltro = (nuevo: Exclude<FiltroAviso, null>) => setFiltro((actual) => (actual === nuevo ? null : nuevo));
 

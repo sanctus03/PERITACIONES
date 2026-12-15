@@ -209,6 +209,7 @@ export function CabeceraTabla({ columnas }: { columnas: [string, number][] }) {
 interface Props {
   coche: Coche; // El coche.
   taller?: Taller; // Su taller (solo en la vista "Por fecha").
+  excedencia?: boolean; // ¿Su taller está en excedencia? No cuenta los días ni da aviso.
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
   onAlternarMarca: () => void; // Al pulsar «Conf. cierre» (marca o desmarca).
@@ -217,21 +218,21 @@ interface Props {
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
   // Los días se cuentan desde la cita si se entiende una fecha en ella; si no, desde la entrada.
   const dias = diasDesdeBase(coche);
   const origen = fechaBase(coche).origen;
-  const aviso = avisoCoche(coche);
+  const aviso = avisoCoche(coche, undefined, excedencia);
   // Color de los días exactos (columna «Aviso»): naranja desde 7 días, rojo desde 1 mes o sin fecha; si no, normal.
   const colorDias = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : colores.texto;
   // Fecha de entrada con los días debajo (en «Por fecha» los días van en la columna Aviso, aquí solo la fecha).
   const entrada = (
     <View>
       <Text style={[estilos.texto, { color: colores.texto }]}>{coche.fechaEntrada ? fechaCorta(coche.fechaEntrada) : '—'}</Text>
-      {dias !== null && !taller ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{textoDiasBase(dias, origen)}</Text> : null}
+      {dias !== null && !taller && !excedencia ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{textoDiasBase(dias, origen)}</Text> : null}
     </View>
   );
   // Números de siniestro: uno por línea (si el coche tiene varios, salen todos en columna).
@@ -260,7 +261,7 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
   // Observaciones editables.
   const estiloNota = [estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }];
   // Texto de accesibilidad: todo lo importante en una frase.
-  const descripcion = `${coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(', ')}, ` : ''}${coche.modelo} ${coche.matricula}${dias !== null ? `, ${origen === 'cita' ? '' : 'entrada '}${textoDiasBase(dias, origen)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}${marcado ? `, ${TEXTO_ESPERA}` : ''}`;
+  const descripcion = `${coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(', ')}, ` : ''}${coche.modelo} ${coche.matricula}${dias !== null && !excedencia ? `, ${origen === 'cita' ? '' : 'entrada '}${textoDiasBase(dias, origen)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}${excedencia ? ', Excedencia' : ''}${marcado ? `, ${TEXTO_ESPERA}` : ''}`;
 
   // Vista de tabla (ordenador).
   if (tabla) {
@@ -293,7 +294,11 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
             <Text style={[estiloTexto, { flex: columnas[5][1] }]}>{coche.fechaCita}</Text>
             {/* Aviso: días exactos desde la entrada (grandes y con el color del aviso), la pastilla y, pequeño, el estado si lo hay. */}
             <View style={{ flex: columnas[6][1], gap: ESPACIO.xs }}>
-              <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text>
+              {excedencia ? (
+                <Text style={[estilos.dias, { color: colores.textoSecundario }]}>Excedencia</Text>
+              ) : (
+                <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text>
+              )}
               <PastillaAviso aviso={aviso} />
               {coche.estado ? <Text style={estiloSecundario}>{coche.estado}</Text> : null}
             </View>
@@ -354,7 +359,7 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
       {/* Segunda línea: entrada, taller (en "Por fecha"), taxi y cita. */}
       <Text style={estiloSecundario}>
         {[
-          coche.fechaEntrada ? `Entrada ${fechaCorta(coche.fechaEntrada)} (${textoDiasBase(dias, origen)})` : 'Sin fecha de entrada',
+          coche.fechaEntrada ? `Entrada ${fechaCorta(coche.fechaEntrada)}${excedencia ? '' : ` (${textoDiasBase(dias, origen)})`}` : excedencia ? '' : 'Sin fecha de entrada',
           taller ? `${taller.nombre}${taller.telefono ? ` · ${taller.telefono}` : ''}` : '',
           coche.taxiDiaLibre ? `Taxi libre ${coche.taxiDiaLibre}` : '',
           coche.fechaCita ? `Cita ${coche.fechaCita}` : '',
@@ -363,7 +368,9 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
           .join(' · ')}
       </Text>
       {/* En «Por fecha», los días exactos con el color del aviso. */}
-      {taller ? <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text> : null}
+      {taller ? (
+        <Text style={[estilos.dias, { color: excedencia ? colores.textoSecundario : colorDias }]}>{excedencia ? 'Excedencia' : textoDiasExactos(dias, origen)}</Text>
+      ) : null}
       {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
       <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
       {aviso && aviso !== 'sin-fecha' ? <PastillaAviso aviso={aviso} /> : null}

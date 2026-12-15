@@ -13,6 +13,7 @@ export interface Taller {
   id: string; // Identificador único (no cambia aunque se cambie el nombre).
   nombre: string; // Nombre del taller, en mayúsculas (por ejemplo "BRASINCA").
   telefono: string; // Teléfono tal y como se escribió (por ejemplo "+34 618 81 63 62").
+  excedencia?: boolean; // En excedencia: sus coches no cuentan los días ni dan aviso de 1 semana / 1 mes / sin fecha (solo si es true).
 }
 
 // Un documento adjunto al expediente de un coche (rehúse de daños, peritación u otro).

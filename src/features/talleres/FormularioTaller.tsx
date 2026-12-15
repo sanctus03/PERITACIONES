@@ -8,13 +8,13 @@
 
 // Estado y efectos.
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 // Almacén.
 import { useAlmacen } from '@/datos/almacen';
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes comunes y tema.
-import { Boton, Campo, Ventana } from '@/compartido/componentes';
+import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
 import { useTema } from '@/compartido/tema';
 
 // Propiedades.
@@ -39,6 +39,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoCo
   // Campos.
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
+  const [excedencia, setExcedencia] = useState(false);
   // Mensaje de error.
   const [error, setError] = useState('');
   // ¿Se ha pulsado "Borrar" una vez?
@@ -56,6 +57,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoCo
     // eslint-disable-next-line react-hooks/set-state-in-effect -- rellenar los campos al abrir es intencionado.
     setNombre(taller?.nombre ?? '');
     setTelefono(taller?.telefono ?? '');
+    setExcedencia(taller?.excedencia === true);
     setError('');
     setConfirmarBorrar(false);
     setConfirmarTodo(false);
@@ -69,7 +71,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoCo
   const guardar = () => {
     try {
       // Guardamos en el almacén.
-      guardarTaller({ nombre, telefono }, id ?? undefined);
+      guardarTaller({ nombre, telefono, excedencia }, id ?? undefined);
       // Cerramos.
       onCerrar();
     } catch (e) {
@@ -135,6 +137,11 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoCo
     >
       <Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} autoFocus autoCapitalize="characters" onSubmitEditing={guardar} returnKeyType="next" />
       <Campo etiqueta="Teléfono" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" onSubmitEditing={guardar} returnKeyType="done" />
+      {/* Excedencia: sus coches no cuentan los días ni dan avisos. */}
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Chip texto={excedencia ? '✓ Excedencia' : 'Excedencia'} activo={excedencia} onPress={() => setExcedencia((v) => !v)} />
+      </View>
+      <Text style={{ color: colores.textoSecundario, fontSize: 13 }}>No cuenta los días ni da avisos de 1 semana / 1 mes para los coches de este taller.</Text>
       {id ? (
         <Text style={{ color: colores.textoSecundario, fontSize: 13 }}>
           {numCoches} {numCoches === 1 ? 'coche' : 'coches'} en este taller.
