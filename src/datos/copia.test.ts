@@ -1,5 +1,6 @@
 // Pruebas de la copia de seguridad y el CSV.
-import { crearCopia, crearCsv, leerCopia } from './copia';
+import { crearCopia, crearCsv, leerCopia, leerCopiaCompleta } from './copia';
+import { aplicarArchivosCopia, crearAlmacenMemoria, fijarAlmacenBlobs, reunirArchivos } from './documentos';
 import type { Datos } from './tipos';
 
 // Datos de ejemplo.
@@ -59,9 +60,9 @@ describe('crearCsv', () => {
   it('añade la columna CONF. CIERRE (SÍ si está marcado, vacía si no)', () => {
     const marcados: Datos = { ...datos, coches: [datos.coches[0], { ...datos.coches[0], id: 'c2', pendienteTaller: true }] };
     const filas = crearCsv(marcados).split('\r\n');
-    expect(filas[0].endsWith('"OBSERVACIONES";"CONF. CIERRE"')).toBe(true);
-    expect(filas[1].endsWith(';""')).toBe(true);
-    expect(filas[2].endsWith(';"SÍ"')).toBe(true);
+    expect(filas[0].endsWith('"CONF. CIERRE";"DOCUMENTOS"')).toBe(true);
+    expect(filas[1].endsWith(';"";""')).toBe(true);
+    expect(filas[2].endsWith(';"SÍ";""')).toBe(true);
   });
   it('lleva BOM, cabecera y separador ";"', () => {
     const csv = crearCsv(datos);
@@ -71,5 +72,55 @@ describe('crearCsv', () => {
     expect(filas[1]).toContain('"26030316 / 26032758";"BRASINCA";"+34 618 81 63 62";"PEUGEOT 508";"7318HRM"');
     expect(filas[1]).toContain('"04-12-2026"');
     expect(filas[1]).toContain('"dice ""hola""; ok"');
+  });
+});
+
+// Documento de ejemplo (datos inventados).
+const doc = { id: 'd1', tipo: 'rehuse' as const, nombre: 'rehuse.pdf', mime: 'application/pdf', tamano: 5, fecha: '2026-12-10T09:00:00.000Z', siniestro: '26030316' };
+const conDocs: Datos = { ...datos, coches: [{ ...datos.coches[0], documentos: [doc, { ...doc, id: 'd2', tipo: 'peritacion', nombre: 'perito.jpg', mime: 'image/jpeg', siniestro: undefined }] }] };
+
+describe('documentos en la copia', () => {
+  afterEach(() => fijarAlmacenBlobs(null));
+
+  it('guarda y recupera los datos de los documentos', () => {
+    const leido = leerCopia(crearCopia(conDocs));
+    expect(leido.coches[0].documentos?.map((d) => d.id)).toEqual(['d1', 'd2']);
+    expect(leido.coches[0].documentos?.[0]).toEqual(doc);
+  });
+  it('una copia antigua sin documentos se lee igual', () => {
+    expect(leerCopia(crearCopia(datos)).coches[0].documentos).toBeUndefined();
+    expect(leerCopiaCompleta(crearCopia(datos)).archivos).toEqual({});
+  });
+  it('ida y vuelta con archivos: se escriben de nuevo en el almacén', async () => {
+    const origen = crearAlmacenMemoria();
+    fijarAlmacenBlobs(origen);
+    await origen.guardar('d1', new Blob(['hola!'], { type: 'application/pdf' }));
+    await origen.guardar('d2', new Blob(['foto'], { type: 'image/jpeg' }));
+    const reunido = await reunirArchivos(conDocs.coches);
+    expect(reunido).toMatchObject({ total: 2, incluidos: 2, omitidosPorTamano: false });
+    const texto = crearCopia(conDocs, new Date(), reunido.archivos);
+    expect(JSON.parse(texto).app).toBe('coches-para-cerrar');
+    // Otro dispositivo, vacío.
+    const destino = crearAlmacenMemoria();
+    fijarAlmacenBlobs(destino);
+    const { datos: leido, archivos } = leerCopiaCompleta(texto);
+    const { datos: final, perdidos } = await aplicarArchivosCopia(leido, archivos);
+    expect(perdidos).toBe(0);
+    expect(final.coches[0].documentos).toHaveLength(2);
+    expect(await (await destino.leer('d1'))!.text()).toBe('hola!');
+  });
+  it('sin archivos en la copia, quita los documentos que no se pueden abrir', async () => {
+    fijarAlmacenBlobs(crearAlmacenMemoria());
+    const { datos: final, perdidos } = await aplicarArchivosCopia(conDocs, {});
+    expect(perdidos).toBe(2);
+    expect(final.coches[0].documentos).toBeUndefined();
+  });
+  it('si pasan de 50 MB, no se incluye ningún archivo', async () => {
+    fijarAlmacenBlobs(crearAlmacenMemoria());
+    const grande: Datos = { ...datos, coches: [{ ...datos.coches[0], documentos: [{ ...doc, tamano: 51 * 1024 * 1024 }] }] };
+    expect(await reunirArchivos(grande.coches)).toMatchObject({ incluidos: 0, omitidosPorTamano: true });
+  });
+  it('el CSV nombra los tipos de documento', () => {
+    expect(crearCsv(conDocs).split('\r\n')[1].endsWith(';"Rehúse, Peritación"')).toBe(true);
   });
 });

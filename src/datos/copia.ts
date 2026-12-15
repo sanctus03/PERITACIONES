@@ -10,17 +10,20 @@
 // Cálculos de texto y fechas.
 import { compararPorEntrada, compararTexto, extraerSiniestrosDeObservaciones, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
 // Tipos de datos.
-import type { Coche, Datos, Taller } from './tipos';
+import { idsDocumentos, textoTiposDocumentos, TIPOS_DOCUMENTO } from './documentos';
+import type { Coche, Datos, Documento, Taller } from './tipos';
 
 // Marca que identifica las copias de esta app.
 export const MARCA_COPIA = 'coches-para-cerrar';
-// Tamaño máximo de una copia (5 MB): un archivo más grande no es una copia de esta app.
-export const TAMANO_MAXIMO_COPIA = 5 * 1024 * 1024;
+// Tamaño máximo de una copia (100 MB: con los documentos dentro puede pasar de 60 MB): un archivo más grande no es una copia de esta app.
+export const TAMANO_MAXIMO_COPIA = 100 * 1024 * 1024;
 
 // Crea el texto de la copia de seguridad.
-export function crearCopia(datos: Datos, momento: Date = new Date()): string {
+// «archivos» (opcional): contenido de los documentos en base64, por id de documento (ver reunirArchivos).
+export function crearCopia(datos: Datos, momento: Date = new Date(), archivos?: Record<string, string>): string {
   // Objeto con la marca, la versión del formato, la fecha y los datos.
-  return JSON.stringify({ app: MARCA_COPIA, formato: 1, fecha: momento.toISOString(), talleres: datos.talleres, coches: datos.coches }, null, 2);
+  const hayArchivos = !!archivos && Object.keys(archivos).length > 0;
+  return JSON.stringify({ app: MARCA_COPIA, formato: 1, fecha: momento.toISOString(), talleres: datos.talleres, coches: datos.coches, ...(hayArchivos ? { archivosDocumentos: archivos } : null) }, null, 2);
 }
 
 // Nombre del archivo de la copia: coches-para-cerrar-copia-2026-12-09.json.
@@ -43,8 +46,35 @@ function listaSiniestros(valor: unknown): string[] {
   return unirSiniestros(valor.map((s) => texto(s, 40).trim()).filter(Boolean)).slice(0, 50);
 }
 
+// Lee la lista de documentos de un coche: solo los válidos (con id), sin ids repetidos, como mucho 200.
+function listaDocumentos(valor: unknown, vistos: Set<string>): Documento[] {
+  if (!Array.isArray(valor)) return [];
+  const lista: Documento[] = [];
+  for (const d of valor as Record<string, unknown>[]) {
+    const id = texto(d?.id, 100);
+    if (!id || vistos.has(id) || lista.length >= 200) continue;
+    vistos.add(id);
+    const siniestro = texto(d.siniestro, 40);
+    lista.push({
+      id,
+      tipo: TIPOS_DOCUMENTO.find((t) => t === d.tipo) ?? 'otro',
+      nombre: texto(d.nombre, 255) || 'documento',
+      mime: texto(d.mime, 100),
+      tamano: typeof d.tamano === 'number' && Number.isFinite(d.tamano) && d.tamano > 0 ? Math.floor(d.tamano) : 0,
+      fecha: texto(d.fecha, 40),
+      ...(siniestro ? { siniestro } : null),
+    });
+  }
+  return lista;
+}
+
 // Lee y comprueba una copia. Lanza un error con un mensaje claro si no es válida.
 export function leerCopia(contenido: string): Datos {
+  return leerCopiaCompleta(contenido).datos;
+}
+
+// Como leerCopia, pero devuelve también el contenido de los documentos (base64 por id), si la copia lo trae.
+export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: Record<string, string> } {
   // Interpretamos el JSON.
   let bruto: unknown;
   try {
@@ -75,6 +105,7 @@ export function leerCopia(contenido: string): Datos {
   // Coches válidos (con id y taller existente), sin ids repetidos.
   const coches: Coche[] = [];
   const idsCoche = new Set<string>();
+  const idsDocumento = new Set<string>();
   for (const c of objeto.coches as Record<string, unknown>[]) {
     // Leemos sus campos.
     const id = texto(c?.id, 100);
@@ -92,6 +123,8 @@ export function leerCopia(contenido: string): Datos {
       observaciones = extraido.observaciones;
       siniestros = listaSiniestros(extraido.siniestros);
     }
+    // Documentos adjuntos (las copias antiguas no los traen).
+    const documentos = listaDocumentos(c.documentos, idsDocumento);
     // Lo guardamos.
     idsCoche.add(id);
     coches.push({
@@ -108,10 +141,20 @@ export function leerCopia(contenido: string): Datos {
       creado: texto(c.creado, 40),
       // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
+      ...(documentos.length ? { documentos } : null),
     });
   }
+  // Contenido de los documentos (opcional): solo textos de documentos que existen.
+  const archivos: Record<string, string> = {};
+  const brutos = objeto.archivosDocumentos;
+  if (brutos && typeof brutos === 'object' && !Array.isArray(brutos)) {
+    const usados = idsDocumentos(coches);
+    for (const [clave, valor] of Object.entries(brutos as Record<string, unknown>)) {
+      if (usados.has(clave) && typeof valor === 'string') archivos[clave] = valor;
+    }
+  }
   // Datos comprobados.
-  return { talleres, coches };
+  return { datos: { talleres, coches }, archivos };
 }
 
 // Pone un valor entre comillas para el CSV (las comillas de dentro se duplican).
@@ -125,7 +168,7 @@ export function crearCsv(datos: Datos): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE']];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS']];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
   // Una fila por coche.
@@ -135,7 +178,7 @@ export function crearCsv(datos: Datos): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '']);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c)]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');

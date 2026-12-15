@@ -22,6 +22,7 @@ import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, f
 import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
+import { SeccionDocumentos } from '@/features/documentos/SeccionDocumentos';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 
 // Propiedades.
@@ -276,6 +277,8 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
         <Campo etiqueta="Estado tras semana" value={estado} onChangeText={setEstado} autoCapitalize="characters" />
       </View>
       <Campo etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />
+      {/* ---------- Documentos (rehúse, peritación...). Solo en la web; en un coche nuevo, tras guardarlo. ---------- */}
+      <SeccionDocumentos cocheId={id} />
       {error ? <Text style={{ color: colores.grave, fontSize: 14, fontWeight: '600' }}>{error}</Text> : null}
     </Ventana>
   );

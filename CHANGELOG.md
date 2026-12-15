@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.7.0 · Documentos en el expediente
+
+*15 de diciembre de 2026*
+
+- **Adjuntar documentos a cada coche**: en el formulario del coche, sección «Documentos» con los botones «+ Rehúse de daños», «+ Peritación» y «+ Otro». Se aceptan PDF, imágenes y cualquier archivo (hasta 25 MB cada uno, varios a la vez). Si el coche tiene varios siniestros, se elige a cuál pertenece. Cada documento se puede abrir en una pestaña nueva, descargar o quitar (con «Deshacer»).
+- **Desde la lista**: un clip en cada fila (con la cuenta y las marcas R / P) abre los documentos del coche sin abrir el formulario.
+- Los archivos se guardan solo en este navegador o dispositivo (IndexedDB), nunca salen de él. Los datos de cada documento van en el coche; los archivos, aparte, para no llenar el almacenamiento normal. Solo en la web.
+- **Copia de seguridad**: incluye el contenido de los documentos si en total no pasan de 50 MB (si pasan, se avisa y solo se guardan sus datos). Al recuperar una copia se vuelven a guardar los archivos. Las copias antiguas se leen igual. El CSV tiene la columna «DOCUMENTOS».
+- Los archivos de coches borrados o cerrados se limpian al abrir la app. Los datos guardados se migran solos (formato 4).
+
+---
+
 ## 1.6.1 · «Conf. cierre» en amarillo
 
 *14 de diciembre de 2026*

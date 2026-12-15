@@ -13,7 +13,8 @@ import { StyleSheet, Text, View } from 'react-native';
 // Datos.
 import { useAlmacen } from '@/datos/almacen';
 import { fechaIso, hoy } from '@/datos/calculos';
-import { crearCopia, crearCsv, leerCopia, nombreCopia } from '@/datos/copia';
+import { crearCopia, crearCsv, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
+import { aplicarArchivosCopia, reunirArchivos } from '@/datos/documentos';
 import type { Datos } from '@/datos/tipos';
 // Archivos (nativo o web).
 import { elegirArchivo, guardarArchivo, PUEDE_RECUPERAR } from './archivos';
@@ -48,6 +49,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const [esError, setEsError] = useState(false);
   // Copia leída pendiente de confirmar.
   const [pendiente, setPendiente] = useState<Datos | null>(null);
+  // Contenido de los documentos de esa copia (base64 por id).
+  const [archivosPendientes, setArchivosPendientes] = useState<Record<string, string>>({});
   // ¿Se ha pulsado "Sustituir datos" una vez?
   const [confirmar, setConfirmar] = useState(false);
   // Borrado pendiente de segunda pulsación: 'todo', 'coches' o ninguno.
@@ -78,9 +81,13 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const guardarCopia = async () => {
     try {
       // Guardamos el archivo.
-      const resultado = await guardarArchivo(nombreCopia(fechaIso(hoy())), crearCopia({ talleres, coches }));
-      // Si no se canceló, lo decimos.
-      avisar(resultado === 'cancelado' ? '' : 'Copia guardada');
+      // Contenido de los documentos (solo si caben en 50 MB).
+      const docs = await reunirArchivos(coches);
+      const resultado = await guardarArchivo(nombreCopia(fechaIso(hoy())), crearCopia({ talleres, coches }, new Date(), docs.archivos));
+      // Si no se canceló, lo decimos (y avisamos si los documentos no caben).
+      if (resultado === 'cancelado') avisar('');
+      else if (docs.omitidosPorTamano) avisar(`Copia guardada SIN el contenido de los ${docs.total} documentos (pasan de 50 MB). Solo van sus datos; guarda los archivos aparte con «Descargar» en cada coche.`, true);
+      else avisar(docs.total ? `Copia guardada con ${docs.incluidos} de ${docs.total} documentos.` : 'Copia guardada');
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo guardar la copia.', true);
     }
@@ -96,9 +103,10 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
       const contenido = await elegirArchivo();
       if (contenido === null) return;
       // Lo comprobamos.
-      const datos = leerCopia(contenido);
+      const { datos, archivos } = leerCopiaCompleta(contenido);
       // Esperamos confirmación.
       setPendiente(datos);
+      setArchivosPendientes(archivos);
       avisar(
         `La copia tiene ${datos.talleres.length} talleres y ${datos.coches.length} coches. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches).`,
       );
@@ -108,14 +116,18 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   };
 
   // Sustituye los datos (dos pulsaciones).
-  const sustituir = () => {
+  const sustituir = async () => {
     // Primera pulsación: pedimos confirmar.
     if (!confirmar) return setConfirmar(true);
-    // Segunda: sustituimos.
-    if (pendiente) reemplazarTodo(pendiente);
+    // Segunda: guardamos los archivos de los documentos y sustituimos (sin los documentos cuyo archivo no se tiene).
+    const copia = pendiente;
     setPendiente(null);
     setConfirmar(false);
-    avisar('Datos recuperados');
+    if (!copia) return;
+    const { datos, perdidos } = await aplicarArchivosCopia(copia, archivosPendientes);
+    reemplazarTodo(datos);
+    setArchivosPendientes({});
+    avisar(perdidos ? `Datos recuperados. ${perdidos} documentos no se han recuperado porque la copia no traía su archivo.` : 'Datos recuperados');
   };
 
   // Borra todo o solo los coches (dos pulsaciones; luego se puede deshacer desde el aviso).

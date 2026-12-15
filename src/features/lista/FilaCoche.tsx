@@ -18,6 +18,8 @@ import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoD
 import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
 import { ESPACIO, useTema } from '@/compartido/tema';
+// Documentos adjuntos.
+import { puedeAdjuntar } from '@/datos/documentos';
 
 // Pastilla de aviso (naranja para la semana, roja para el mes y para "sin fecha").
 export function PastillaAviso({ aviso }: { aviso: Aviso }) {
@@ -63,6 +65,36 @@ function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => vo
       <Text style={[estilos.textoEspera, { color: marcado ? colores.sobreCierre : colores.cierre }]} numberOfLines={1}>
         Conf. cierre
       </Text>
+    </Pressable>
+  );
+}
+
+// Botón del clip: cuenta de documentos y marcas R (rehúse) / P (peritación). Abre la ventana de documentos
+// del coche sin abrir el formulario. Solo existe donde se pueden adjuntar archivos (web).
+function BotonDocumentos({ coche, onPress }: { coche: Coche; onPress: () => void }) {
+  const { colores } = useTema();
+  if (!puedeAdjuntar()) return null;
+  const docs = coche.documentos ?? [];
+  const marcas = [docs.some((d) => d.tipo === 'rehuse') ? 'R' : '', docs.some((d) => d.tipo === 'peritacion') ? 'P' : ''].filter(Boolean).join(' ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={docs.length ? `Documentos: ${docs.length}` : 'Adjuntar documentos'}
+      hitSlop={6}
+      onPress={(e) => {
+        // Que el toque no llegue a la fila (no abrir el formulario).
+        e.stopPropagation();
+        onPress();
+      }}
+      style={[estilos.botonEspera, { borderColor: docs.length ? colores.primario : colores.separador, backgroundColor: colores.tarjeta }]}
+    >
+      <Ionicons name={docs.length ? 'attach' : 'attach-outline'} size={16} color={docs.length ? colores.primario : colores.textoSecundario} />
+      {docs.length ? (
+        <Text style={[estilos.textoEspera, { color: colores.primario }]} numberOfLines={1}>
+          {docs.length}
+          {marcas ? ` · ${marcas}` : ''}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -181,10 +213,11 @@ interface Props {
   onPress: () => void; // Al tocarla.
   onAlternarMarca: () => void; // Al pulsar «Conf. cierre» (marca o desmarca).
   onGuardarObservaciones: (texto: string) => void; // Al guardar las observaciones editadas en la propia fila.
+  onAbrirDocumentos: () => void; // Al pulsar el clip de documentos.
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGuardarObservaciones }: Props) {
+export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
@@ -283,8 +316,9 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
           </>
         )}
         {/* Botón «Conf. cierre» (no abre el formulario). */}
-        <View style={{ width: ANCHO_MARCA }}>
+        <View style={{ width: ANCHO_MARCA, gap: ESPACIO.xs }}>
           <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+          <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
         </View>
       </Pressable>
     );
@@ -306,6 +340,7 @@ export function FilaCoche({ coche, taller, tabla, onPress, onAlternarMarca, onGu
         <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible]}>
           {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}
         </Text>
+        <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
         <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
       </View>
       {etiquetaEspera}
