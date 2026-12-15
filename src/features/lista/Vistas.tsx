@@ -62,10 +62,11 @@ interface Props {
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
   onAlternarMarca: (id: string) => void; // Al pulsar «Conf. cierre» en una fila.
   onGuardarObservaciones: (id: string, texto: string) => void; // Al guardar observaciones editadas en una fila.
+  onAbrirDocumentos: (id: string) => void; // Al pulsar el clip de documentos de una fila.
 }
 
 // Vista "Por taller".
-export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
+export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos, mostrarVacios, onEditarTaller, onNuevoCoche }: Props & {
   mostrarVacios: boolean; // ¿Se ven los talleres sin coches?
   onEditarTaller: (id: string) => void; // Al pulsar "Editar" en un taller.
   onNuevoCoche: (tallerId: string) => void; // Al pulsar "+ Coche" en un taller.
@@ -120,6 +121,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
               onPress={() => onAbrirCoche(coche.id)}
               onAlternarMarca={() => onAlternarMarca(coche.id)}
               onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
+              onAbrirDocumentos={() => onAbrirDocumentos(coche.id)}
             />
           ))}
         </View>
@@ -129,7 +131,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, onAb
 }
 
 // Vista "Por fecha".
-export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones }: Props) {
+export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbrirCoche, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Talleres por id.
@@ -151,6 +153,7 @@ export function VistaPorFecha({ talleres, coches, busqueda, tabla, filtro, onAbr
           onPress={() => onAbrirCoche(coche.id)}
           onAlternarMarca={() => onAlternarMarca(coche.id)}
           onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
+              onAbrirDocumentos={() => onAbrirDocumentos(coche.id)}
         />
       ))}
     </View>

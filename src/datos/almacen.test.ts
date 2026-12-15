@@ -1,5 +1,6 @@
 // Pruebas del almacén de datos (con el AsyncStorage falso de jest.setup.js).
 import { migrarAlmacen, useAlmacen } from './almacen';
+import type { Documento } from './tipos';
 
 // Cada prueba empieza con el almacén vacío.
 beforeEach(() => {
@@ -320,5 +321,49 @@ describe('migración del almacén (versión 2 → 3)', () => {
   it('desde la versión 3 conserva la marca', () => {
     const marcado = { ...datos2, coches: [{ ...datos2.coches[0], pendienteTaller: true }] };
     expect(migrarAlmacen(marcado, 3).coches[0].pendienteTaller).toBe(true);
+  });
+});
+
+const documento: Documento = { id: 'd1', tipo: 'peritacion', nombre: 'peritacion.pdf', mime: 'application/pdf', tamano: 10, fecha: '2026-12-10T09:00:00.000Z' };
+
+describe('documentos adjuntos', () => {
+  const nuevoCoche = () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'A', telefono: '' });
+    return useAlmacen.getState().guardarCoche({ ...base, tallerId: t }) as string;
+  };
+  const docs = (id: string) => useAlmacen.getState().coches.find((c) => c.id === id)?.documentos;
+
+  it('la migración 3 → 4 no añade documentos y no toca nada más', () => {
+    const viejo = { talleres: [{ id: 't', nombre: 'A', telefono: '' }], coches: [{ id: 'c', tallerId: 't', siniestros: ['1'], modelo: 'X', matricula: '1', taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: 'n', creado: '', pendienteTaller: true }] };
+    const nuevo = migrarAlmacen(viejo, 3);
+    expect(nuevo.coches[0].documentos).toBeUndefined();
+    expect(nuevo.coches[0]).toEqual(viejo.coches[0]);
+    // Con formato 4 se conservan.
+    expect(migrarAlmacen({ ...viejo, coches: [{ ...viejo.coches[0], documentos: [documento] }] }, 4).coches[0].documentos).toEqual([documento]);
+  });
+  it('añade, quita y restaura documentos', () => {
+    const id = nuevoCoche();
+    expect(useAlmacen.getState().anadirDocumento(id, documento)).toBe(true);
+    expect(docs(id)).toEqual([documento]);
+    expect(useAlmacen.getState().borrarDocumento(id, 'd1')).toEqual(documento);
+    expect(docs(id)).toBeUndefined();
+    useAlmacen.getState().restaurarDocumento(id, documento);
+    expect(docs(id)).toEqual([documento]);
+    expect(useAlmacen.getState().anadirDocumento('nada', documento)).toBe(false);
+  });
+  it('editar el coche conserva sus documentos', () => {
+    const id = nuevoCoche();
+    useAlmacen.getState().anadirDocumento(id, documento);
+    const c = useAlmacen.getState().coches[0];
+    useAlmacen.getState().guardarCoche({ ...base, tallerId: c.tallerId, modelo: 'otro' }, id);
+    expect(docs(id)).toEqual([documento]);
+  });
+  it('importar «añadir» sobre un coche existente conserva sus documentos', () => {
+    const id = nuevoCoche();
+    useAlmacen.getState().anadirDocumento(id, documento);
+    const t = useAlmacen.getState().talleres[0];
+    useAlmacen.getState().importar({ talleres: [t], coches: [{ id: 'x', creado: '', ...base, tallerId: t.id, observaciones: 'nueva' }] }, 'añadir');
+    expect(docs(id)).toEqual([documento]);
+    expect(useAlmacen.getState().coches[0].observaciones).toBe('nueva');
   });
 });

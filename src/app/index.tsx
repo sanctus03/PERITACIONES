@@ -28,6 +28,8 @@ import { ANCHO_TABLA, ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Pantallas.
 import { FormularioCoche } from '@/features/coches/FormularioCoche';
 import { VentanaDatos } from '@/features/copia/VentanaDatos';
+import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
+import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
 import { VistaPorFecha, VistaPorTaller } from '@/features/lista/Vistas';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
@@ -118,13 +120,21 @@ export default function Pantalla() {
   const [tallerAbierto, setTallerAbierto] = useState(false);
   const [idTaller, setIdTaller] = useState<string | null>(null);
   const [datosAbierto, setDatosAbierto] = useState(false);
+  // Coche cuyos documentos se ven en su ventana (null = cerrada).
+  const [idDocumentos, setIdDocumentos] = useState<string | null>(null);
   // Aviso con "Deshacer".
   const [deshacer, setDeshacer] = useState<Deshacer | null>(null);
   // Campo de búsqueda (para enfocarlo con "/").
   const refBusqueda = useRef<ComponentRef<typeof TextInput>>(null);
 
   // ¿Hay alguna ventana abierta?
-  const hayVentana = cocheAbierto || tallerAbierto || datosAbierto;
+  const hayVentana = cocheAbierto || tallerAbierto || datosAbierto || !!idDocumentos;
+
+  // Al abrir la app (con los datos ya leídos) se borran los archivos de documentos que ya no usa ningún coche.
+  useEffect(() => {
+    if (!cargados) return;
+    limpiarHuerfanos(idsDocumentos(useAlmacen.getState().coches)).catch(() => {});
+  }, [cargados]);
 
   // Leemos las preferencias guardadas (si falla, se queda lo de por defecto).
   useEffect(() => {
@@ -260,6 +270,7 @@ export default function Pantalla() {
     filtro,
     onAlternarMarca: alternarMarca,
     onGuardarObservaciones: guardarNota,
+    onAbrirDocumentos: setIdDocumentos,
     onAbrirCoche: (id: string) => {
       setIdCoche(id);
       setTallerInicial(null);
@@ -466,6 +477,7 @@ export default function Pantalla() {
         onCerrado={alCerrarCoche}
       />
       <FormularioTaller visible={tallerAbierto} id={idTaller} onCerrar={() => setTallerAbierto(false)} onBorrado={alBorrarTaller} onBorradoConCoches={alBorrarTallerConCoches} />
+      <VentanaDocumentos id={idDocumentos} onCerrar={() => setIdDocumentos(null)} />
       <VentanaDatos
         visible={datosAbierto}
         onCerrar={() => setDatosAbierto(false)}

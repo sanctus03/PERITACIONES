@@ -15,6 +15,20 @@ export interface Taller {
   telefono: string; // Teléfono tal y como se escribió (por ejemplo "+34 618 81 63 62").
 }
 
+// Un documento adjunto al expediente de un coche (rehúse de daños, peritación u otro).
+// Aquí solo van los datos del documento; los bytes del archivo viven aparte, en IndexedDB
+// (ver documentos.ts), porque el almacenamiento de datos tiene un límite de unos 5 MB.
+export type TipoDocumento = 'rehuse' | 'peritacion' | 'otro';
+export interface Documento {
+  id: string; // Identificador único (es también la clave del archivo en IndexedDB).
+  tipo: TipoDocumento; // Qué es: rehúse de daños, peritación u otro.
+  nombre: string; // Nombre del archivo tal como se adjuntó.
+  mime: string; // Tipo del archivo ("application/pdf", "image/jpeg"...), o vacío si no se sabe.
+  tamano: number; // Tamaño en bytes.
+  fecha: string; // Momento en que se adjuntó (ISO).
+  siniestro?: string; // Si el coche tiene varios siniestros, a cuál pertenece (opcional).
+}
+
 // Un coche pendiente de cerrar.
 export interface Coche {
   id: string; // Identificador único.
@@ -28,6 +42,7 @@ export interface Coche {
   estado: string; // "Estado tras semana": texto libre.
   observaciones: string; // Notas libres.
   creado: string; // Momento en que se apuntó (ISO), para saber el orden real de alta.
+  documentos?: Documento[]; // Documentos adjuntos (rehúse, peritación...). Ausente = ninguno.
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 

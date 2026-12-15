@@ -25,7 +25,9 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 // Utilidades.
 import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
 // Tipos.
-import type { Coche, Datos, Taller } from './tipos';
+import type { Coche, Datos, Documento, Taller } from './tipos';
+// Archivos de los documentos adjuntos (IndexedDB).
+import { almacenBlobs, idsDocumentos } from './documentos';
 
 // Nombre con el que se guardan los datos. NO CAMBIAR.
 export const NOMBRE_ALMACEN = 'coches-para-cerrar-datos';
@@ -56,6 +58,12 @@ interface Almacen extends Datos {
   alternarPendienteTaller: (id: string) => boolean | undefined;
   // Cambia solo las observaciones de un coche (sin abrir el formulario). Devuelve las anteriores para poder deshacer (undefined si no existe).
   guardarObservaciones: (id: string, texto: string) => string | undefined;
+  // Apunta un documento en el expediente de un coche (el archivo ya debe estar guardado con documentos.ts). Devuelve false si el coche no existe.
+  anadirDocumento: (cocheId: string, documento: Documento) => boolean;
+  // Quita el documento del coche y devuelve sus datos para poder deshacer (el archivo se borra pasado un rato, si nadie lo restaura).
+  borrarDocumento: (cocheId: string, documentoId: string) => Documento | undefined;
+  // Vuelve a poner un documento quitado (deshacer).
+  restaurarDocumento: (cocheId: string, documento: Documento) => void;
   // Cierra (quita de la lista) un coche. Devuelve el coche para poder deshacer.
   cerrarCoche: (id: string) => Coche | undefined;
   // Vuelve a poner un coche cerrado (deshacer).
@@ -72,6 +80,17 @@ interface Almacen extends Datos {
   reemplazarTodo: (datos: Datos) => void;
   // Importa datos de un archivo: 'añadir' los suma a los actuales; 'sustituir' reemplaza todo. Devuelve los totales.
   importar: (datos: Datos, modo: 'añadir' | 'sustituir') => ResultadoImportacion;
+}
+
+// Segundos que se espera antes de borrar el archivo de un documento quitado (más que el aviso «Deshacer»).
+const MS_BORRAR_ARCHIVO = 30000;
+// Borrados de archivo pendientes: id del documento → temporizador.
+const borradosPendientes = new Map<string, ReturnType<typeof setTimeout>>();
+
+// Pone o quita la lista de documentos de un coche (sin dejar «documentos: []»).
+function conDocumentos(coche: Coche, lista: Documento[]): Coche {
+  const { documentos: _anterior, ...resto } = coche;
+  return lista.length ? { ...resto, documentos: lista } : resto;
 }
 
 // Limpia los datos de un taller (mayúsculas en el nombre, espacios sobrantes fuera).
@@ -98,6 +117,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
 }
 
 // Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 3 → 4: aparece la lista opcional «documentos». Ningún coche anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 2 → 3: aparece la marca «pendienteTaller» (espera confirmación del taller). Ningún coche
 // existente la tiene (queda en false) y no cambia nada más.
 // Versión 1 → 2: aparece el campo «siniestros». Cada coche empieza con la lista vacía y, si en sus
@@ -112,6 +132,9 @@ export function migrarAlmacen(guardado: unknown, version: number): Datos {
   const coches = lista.map((coche): Coche => {
     // Marca de la versión 3: los coches anteriores no esperan al taller.
     const pendienteTaller = version >= 3 ? coche.pendienteTaller === true : false;
+    // Documentos (versión 4): solo se conservan si ya venían guardados con ese formato.
+    const { documentos, ...sinDocumentos } = coche;
+    coche = version >= 4 && Array.isArray(documentos) && documentos.length ? { ...sinDocumentos, documentos } : sinDocumentos;
     // Ya tiene el campo «siniestros» (datos de la versión 2 o posterior): se deja como está.
     if (version >= 2 && Array.isArray(coche.siniestros)) return { ...coche, pendienteTaller };
     // Sacamos los siniestros de las observaciones.
@@ -207,7 +230,9 @@ export const useAlmacen = create<Almacen>()(
         const idFinal = anterior?.id ?? crearId('c');
         // La marca «conf. cierre» no se toca desde el formulario: se conserva la que tenía.
         const marca = datos.pendienteTaller ?? anterior?.pendienteTaller;
-        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...(marca ? { pendienteTaller: true } : null) };
+        // Igual con los documentos: se gestionan aparte y el formulario no los toca.
+        const documentos = anterior?.documentos?.length ? anterior.documentos : undefined;
+        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...(marca ? { pendienteTaller: true } : null), ...(documentos ? { documentos } : null) };
         // Sustituimos o añadimos.
         set((estado) => ({ coches: anterior ? estado.coches.map((c) => (c.id === idFinal ? coche : c)) : [...estado.coches, coche] }));
         // Devolvemos el id.
@@ -232,6 +257,39 @@ export const useAlmacen = create<Almacen>()(
         set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, observaciones: texto.trim() } : c)) }));
         // Devolvemos las anteriores para poder deshacer.
         return coche.observaciones;
+      },
+
+      anadirDocumento: (cocheId, documento) => {
+        const coche = get().coches.find((c) => c.id === cocheId);
+        if (!coche) return false;
+        set((estado) => ({ coches: estado.coches.map((c) => (c.id === cocheId ? conDocumentos(c, [...(c.documentos ?? []).filter((d) => d.id !== documento.id), documento]) : c)) }));
+        return true;
+      },
+
+      borrarDocumento: (cocheId, documentoId) => {
+        const coche = get().coches.find((c) => c.id === cocheId);
+        const documento = coche?.documentos?.find((d) => d.id === documentoId);
+        if (!coche || !documento) return undefined;
+        set((estado) => ({ coches: estado.coches.map((c) => (c.id === cocheId ? conDocumentos(c, (c.documentos ?? []).filter((d) => d.id !== documentoId)) : c)) }));
+        // El archivo se borra pasado un rato, para poder deshacer. Si se cierra la app antes, lo recoge la limpieza del arranque.
+        const temporizador = setTimeout(() => {
+          borradosPendientes.delete(documentoId);
+          // Solo si ningún coche lo vuelve a usar.
+          if (idsDocumentos(get().coches).has(documentoId)) return;
+          almacenBlobs()?.borrar(documentoId).catch(() => {});
+        }, MS_BORRAR_ARCHIVO);
+        // En pruebas (Node) que el temporizador no impida terminar.
+        (temporizador as { unref?: () => void }).unref?.();
+        borradosPendientes.set(documentoId, temporizador);
+        return documento;
+      },
+
+      restaurarDocumento: (cocheId, documento) => {
+        // Cancela el borrado del archivo.
+        const temporizador = borradosPendientes.get(documento.id);
+        if (temporizador) clearTimeout(temporizador);
+        borradosPendientes.delete(documento.id);
+        get().anadirDocumento(cocheId, documento);
       },
 
       cerrarCoche: (id) => {
@@ -374,8 +432,8 @@ export const useAlmacen = create<Almacen>()(
       name: NOMBRE_ALMACEN,
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
-      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller» (ver migrarAlmacen).
-      version: 3,
+      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos» (ver migrarAlmacen).
+      version: 4,
       // Al abrir datos guardados con una versión anterior, se migran.
       migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.
