@@ -95,8 +95,8 @@ function conDocumentos(coche: Coche, lista: Documento[]): Coche {
 
 // Limpia los datos de un taller (mayúsculas en el nombre, espacios sobrantes fuera).
 function limpiarTaller(datos: Omit<Taller, 'id'>): Omit<Taller, 'id'> {
-  // Nombre en mayúsculas y teléfono tal cual (sin espacios a los lados).
-  return { nombre: datos.nombre.trim().replace(/\s+/g, ' ').toUpperCase(), telefono: datos.telefono.trim() };
+  // Nombre en mayúsculas y teléfono tal cual (sin espacios a los lados). La excedencia solo se guarda si está activa.
+  return { nombre: datos.nombre.trim().replace(/\s+/g, ' ').toUpperCase(), telefono: datos.telefono.trim(), ...(datos.excedencia === true ? { excedencia: true } : null) };
 }
 
 // Limpia los datos de un coche.
@@ -117,6 +117,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
 }
 
 // Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 4 → 5: aparece la marca opcional «excedencia» del taller. Ningún taller anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 3 → 4: aparece la lista opcional «documentos». Ningún coche anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 2 → 3: aparece la marca «pendienteTaller» (espera confirmación del taller). Ningún coche
 // existente la tiene (queda en false) y no cambia nada más.
@@ -432,8 +433,8 @@ export const useAlmacen = create<Almacen>()(
       name: NOMBRE_ALMACEN,
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
-      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos» (ver migrarAlmacen).
-      version: 4,
+      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos», 5 = con «excedencia» del taller (ver migrarAlmacen).
+      version: 5,
       // Al abrir datos guardados con una versión anterior, se migran.
       migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.

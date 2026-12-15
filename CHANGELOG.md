@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.8.0 · Excedencia de taller
+
+*15 de diciembre de 2026*
+
+- **Excedencia en el perfil del taller**: al crear o editar un taller hay una casilla «Excedencia» («No cuenta los días ni da avisos de 1 semana / 1 mes para los coches de este taller»).
+- Los coches de un taller en excedencia **no cuentan el tiempo ni dan aviso**: sin colores ni barra de aviso, sin «Pasada 1 semana», «Pasado 1 mes» ni «Sin fecha», y no suman en las fichas «+1 semana», «+1 mes» ni «sin fecha» (ni en sus filtros). En la columna «Aviso» sale «Excedencia» en lugar de los días.
+- Los coches siguen en la lista con el mismo orden y cuentan en el total de «Coches»; «Conf. cierre» y los documentos no cambian. En «Por taller», la banda del taller muestra una pequeña etiqueta «Excedencia».
+- **Copia de seguridad**: guarda y recupera la excedencia (las copias antiguas se leen igual). El CSV tiene la columna «EXCEDENCIA TALLER». Al importar y añadir, un taller que ya estaba en excedencia la conserva.
+- Los datos guardados se migran solos (formato 5).
+
+---
+
 ## 1.7.0 · Documentos en el expediente
 
 *15 de diciembre de 2026*

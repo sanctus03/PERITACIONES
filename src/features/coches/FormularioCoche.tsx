@@ -120,12 +120,16 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       ? 'No entiendo la fecha. Escríbela como 04-12 o 04-12-2026.'
       : fechaLeida === ''
         ? 'Sin fecha de entrada.'
-        : `${fechaLeida.split('-').reverse().join('-')} · ${textoDias(diasDesdeEntrada({ fechaEntrada: fechaLeida }))}`;
+        : taller?.excedencia
+          ? `${fechaLeida.split('-').reverse().join('-')} · Taller en excedencia (no se cuentan los días)`
+          : `${fechaLeida.split('-').reverse().join('-')} · ${textoDias(diasDesdeEntrada({ fechaEntrada: fechaLeida }))}`;
   // Ayuda de la cita (texto libre: nunca bloquea el guardado). Si se entiende una fecha, de ahí se cuentan los días.
   const fechaCitaLeida = cita.trim() ? leerFechaCita(cita, fechaLeida ?? '') : null;
   const ayudaCita = !cita.trim()
     ? undefined
-    : fechaCitaLeida
+    : fechaCitaLeida && taller?.excedencia
+      ? `${fechaCitaLeida.split('-').reverse().join('-')} · Taller en excedencia (no se cuentan los días)`
+      : fechaCitaLeida
       ? `${fechaCitaLeida.split('-').reverse().join('-')} · ${textoDiasBase(diasDesdeEntrada({ fechaEntrada: fechaCitaLeida }), 'cita')} (se cuenta desde la cita)`
       : 'No se reconoce una fecha; se cuenta desde la entrada.';
   // Matrícula repetida.

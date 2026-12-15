@@ -100,7 +100,8 @@ export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: 
     if (!id || !nombre || idsTaller.has(id)) continue;
     // Lo guardamos.
     idsTaller.add(id);
-    talleres.push({ id, nombre, telefono: texto(t.telefono, 100) });
+    // Excedencia: las copias antiguas no la traen (queda sin ella).
+    talleres.push({ id, nombre, telefono: texto(t.telefono, 100), ...(t.excedencia === true ? { excedencia: true } : null) });
   }
   // Coches válidos (con id y taller existente), sin ids repetidos.
   const coches: Coche[] = [];
@@ -168,7 +169,7 @@ export function crearCsv(datos: Datos): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS']];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS', 'EXCEDENCIA TALLER']];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
   // Una fila por coche.
@@ -178,7 +179,7 @@ export function crearCsv(datos: Datos): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c)]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '']);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');

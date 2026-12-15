@@ -297,8 +297,10 @@ export type Aviso = 'sin-fecha' | 'mes' | 'semana' | null;
 
 // Calcula el aviso contando desde la fecha de la cita (si se entiende) o, si no, desde la entrada:
 // sin ninguna fecha, pasado 1 mes (mismo día del mes siguiente) o pasada 1 semana (7 días o más).
-// Una cita futura no da aviso.
-export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy()): Aviso {
+// Una cita futura no da aviso. Si el taller del coche está en excedencia, nunca da aviso (null).
+export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy(), excedencia = false): Aviso {
+  // Taller en excedencia: no se cuenta el tiempo ni hay aviso.
+  if (excedencia) return null;
   // Leemos la fecha base.
   const base = fechaBase(coche, referencia).fecha;
   const fecha = base ? leerFechaIso(base) : null;
@@ -416,8 +418,13 @@ export interface Totales {
   talleres: number; // Talleres que tienen al menos un coche.
 }
 
-// Cuenta los totales de una lista de coches.
-export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Totales {
+// Ids de los talleres en excedencia (sus coches no cuentan el tiempo ni dan aviso).
+export function idsExcedencia(talleres: Taller[]): Set<string> {
+  return new Set(talleres.filter((t) => t.excedencia === true).map((t) => t.id));
+}
+
+// Cuenta los totales de una lista de coches (los de talleres en excedencia no suman en avisos ni «sin fecha»).
+export function calcularTotales(coches: Coche[], referencia: Date = hoy(), enExcedencia: ReadonlySet<string> = new Set()): Totales {
   // Contadores.
   let semana = 0;
   let mes = 0;
@@ -428,7 +435,7 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Tota
   // Recorremos los coches.
   for (const coche of coches) {
     // Su aviso.
-    const aviso = avisoCoche(coche, referencia);
+    const aviso = avisoCoche(coche, referencia, enExcedencia.has(coche.tallerId));
     if (aviso === 'semana') semana += 1;
     else if (aviso === 'mes') mes += 1;
     else if (aviso === 'sin-fecha') sinFecha += 1;
@@ -442,13 +449,13 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy()): Tota
 }
 
 // Deja solo los coches con el aviso pedido (sin filtro, devuelve todos).
-export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia: Date = hoy()): Coche[] {
+export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia: Date = hoy(), enExcedencia: ReadonlySet<string> = new Set()): Coche[] {
   // Sin filtro, todo.
   if (!filtro) return coches;
   // «taller»: solo los marcados a la espera del taller (no depende de la fecha).
   if (filtro === 'taller') return coches.filter((coche) => !!coche.pendienteTaller);
   // Solo los que tienen ese aviso.
-  return coches.filter((coche) => avisoCoche(coche, referencia) === filtro);
+  return coches.filter((coche) => avisoCoche(coche, referencia, enExcedencia.has(coche.tallerId)) === filtro);
 }
 
 // Busca otro coche con la misma matrícula (para avisar de repetidos al apuntar).
