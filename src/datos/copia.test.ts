@@ -1,5 +1,5 @@
 // Pruebas de la copia de seguridad y el CSV.
-import { crearCopia, crearCsv, leerCopia, leerCopiaCompleta } from './copia';
+import { crearCopia, crearCsv, crearCsvTalleres, leerCopia, leerCopiaCompleta } from './copia';
 import { aplicarArchivosCopia, crearAlmacenMemoria, fijarAlmacenBlobs, reunirArchivos } from './documentos';
 import type { Datos } from './tipos';
 
@@ -72,6 +72,45 @@ describe('crearCsv', () => {
     expect(filas[1]).toContain('"26030316 / 26032758";"BRASINCA";"+34 618 81 63 62";"PEUGEOT 508";"7318HRM"');
     expect(filas[1]).toContain('"04-12-2026"');
     expect(filas[1]).toContain('"dice ""hola""; ok"');
+  });
+});
+
+describe('crearCsvTalleres', () => {
+  // Día de referencia: 2026-12-16. Fechas de entrada: hace 8 días (semana), hace 2 meses (mes), hace 1 día (sin aviso).
+  const ref = new Date(2026, 11, 16);
+  const coche = { id: 'x', tallerId: 't1', siniestros: [], modelo: 'SEAT LEON', matricula: '1111ABC', taxiDiaLibre: '', fechaEntrada: '2026-12-15', fechaCita: '', estado: '', observaciones: '', creado: '2026-12-01T10:00:00.000Z' };
+  const tal: Datos = {
+    talleres: [
+      { id: 't1', nombre: 'Zeta', telefono: '600 111 222' },
+      { id: 't2', nombre: 'álamo', telefono: '' },
+      { id: 't3', nombre: 'Bravo', telefono: '700', excedencia: true },
+      { id: 't4', nombre: 'Vacío', telefono: '' },
+    ],
+    coches: [
+      { ...coche, id: 'a1', fechaEntrada: '2026-12-08' },
+      { ...coche, id: 'a2', fechaEntrada: '2026-10-01', pendienteTaller: true },
+      { ...coche, id: 'a3' },
+      { ...coche, id: 'b1', tallerId: 't2', fechaEntrada: '2026-12-01' },
+      { ...coche, id: 'c1', tallerId: 't3', fechaEntrada: '2026-10-01', pendienteTaller: true },
+    ],
+  };
+  const filas = crearCsvTalleres(tal, ref).split('\r\n');
+
+  it('lleva BOM y cabecera', () => {
+    expect(filas[0]).toBe('﻿"TALLER";"TELÉFONO";"EXCEDENCIA";"Nº COCHES";"+1 SEMANA";"+1 MES";"CONF. CIERRE"');
+  });
+  it('ordena A–Z sin fijarse en acentos y mete los talleres sin coches', () => {
+    expect(filas.slice(1, 5).map((f) => f.split(';')[0])).toEqual(['"álamo"', '"Bravo"', '"Vacío"', '"Zeta"']);
+    expect(filas[3]).toBe('"Vacío";"";"";"0";"0";"0";"0"');
+  });
+  it('cuenta coches y avisos, y la excedencia no da avisos (pero sí coches y conf. cierre)', () => {
+    expect(filas[1]).toBe('"álamo";"";"";"1";"1";"0";"0"');
+    expect(filas[2]).toBe('"Bravo";"700";"SÍ";"1";"0";"0";"1"');
+    expect(filas[4]).toBe('"Zeta";"600 111 222";"";"3";"1";"1";"1"');
+  });
+  it('termina con la fila TOTAL con las sumas', () => {
+    expect(filas).toHaveLength(6);
+    expect(filas[5]).toBe('"TOTAL";"";"";"5";"2";"1";"2"');
   });
 });
 

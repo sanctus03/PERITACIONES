@@ -13,7 +13,7 @@ import { StyleSheet, Text, View } from 'react-native';
 // Datos.
 import { useAlmacen } from '@/datos/almacen';
 import { fechaIso, hoy } from '@/datos/calculos';
-import { crearCopia, crearCsv, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
+import { crearCopia, crearCsv, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
 import { aplicarArchivosCopia, reunirArchivos } from '@/datos/documentos';
 import type { Datos } from '@/datos/tipos';
 // Archivos (nativo o web).
@@ -168,6 +168,16 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     }
   };
 
+  // Exporta el listado de talleres a CSV.
+  const exportarTalleres = async () => {
+    try {
+      const resultado = await guardarArchivo(`talleres-${fechaIso(hoy())}.csv`, crearCsvTalleres({ talleres, coches }), 'text/csv');
+      avisar(resultado === 'cancelado' ? '' : 'Archivo guardado');
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'No se pudo exportar.', true);
+    }
+  };
+
   // Dibujo.
   return (
     <Ventana visible={visible} titulo="Datos" onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
@@ -180,6 +190,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
         {PUEDE_RECUPERAR ? <Boton texto="Recuperar copia" onPress={recuperar} /> : null}
         {PUEDE_RECUPERAR ? <Boton texto="Importar Excel, ODS, CSV o PDF" onPress={() => setImportando(true)} /> : null}
         <Boton texto="Exportar a Excel (CSV)" onPress={exportar} />
+        <Boton texto="Exportar talleres (CSV)" onPress={exportarTalleres} />
       </View>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
       {pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}

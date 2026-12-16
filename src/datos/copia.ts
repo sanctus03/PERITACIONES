@@ -5,10 +5,11 @@
 //   o pasarlos a otro dispositivo (los datos solo viven en este dispositivo).
 //   leerCopia comprueba el archivo campo a campo antes de aceptarlo.
 // - crearCsv: la lista de coches como la hoja (se abre con Excel o LibreOffice).
+// - crearCsvTalleres: la lista de talleres con sus recuentos de coches y avisos.
 // =============================================================================
 
 // Cálculos de texto y fechas.
-import { compararPorEntrada, compararTexto, extraerSiniestrosDeObservaciones, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
+import { calcularTotales, compararPorEntrada, compararTexto, extraerSiniestrosDeObservaciones, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
 // Tipos de datos.
 import { idsDocumentos, textoTiposDocumentos, TIPOS_DOCUMENTO } from './documentos';
 import type { Coche, Datos, Documento, Taller } from './tipos';
@@ -182,5 +183,37 @@ export function crearCsv(datos: Datos): string {
     filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '']);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
+  return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
+}
+
+// Crea el CSV con el listado de talleres (A–Z, también los que no tienen coches) y, al final, una fila TOTAL.
+// Los recuentos son los de las fichas de la pantalla (calcularTotales): un taller en excedencia no da avisos.
+// «referencia» (opcional): el día con el que se cuentan los avisos (por defecto, hoy).
+export function crearCsvTalleres(datos: Datos, referencia?: Date): string {
+  // Talleres en excedencia (sus coches no cuentan el tiempo).
+  const enExcedencia = new Set(datos.talleres.filter((t) => t.excedencia).map((t) => t.id));
+  // Cabecera.
+  const filas = [['TALLER', 'TELÉFONO', 'EXCEDENCIA', 'Nº COCHES', '+1 SEMANA', '+1 MES', 'CONF. CIERRE']];
+  // Sumas para la fila TOTAL.
+  let coches = 0;
+  let semana = 0;
+  let mes = 0;
+  let confCierre = 0;
+  // Talleres ordenados A–Z sin fijarse en acentos ni mayúsculas.
+  const talleres = [...datos.talleres].sort((a, b) => compararTexto(a.nombre, b.nombre));
+  // Una fila por taller.
+  for (const t of talleres) {
+    // Sus coches y sus recuentos.
+    const suyos = datos.coches.filter((c) => c.tallerId === t.id);
+    const totales = calcularTotales(suyos, referencia, enExcedencia);
+    coches += totales.coches;
+    semana += totales.semana;
+    mes += totales.mes;
+    confCierre += totales.esperaTaller;
+    filas.push([t.nombre, t.telefono, t.excedencia ? 'SÍ' : '', String(totales.coches), String(totales.semana), String(totales.mes), String(totales.esperaTaller)]);
+  }
+  // Fila de totales.
+  filas.push(['TOTAL', '', '', String(coches), String(semana), String(mes), String(confCierre)]);
+  // Mismo formato que crearCsv (BOM, ";" y saltos de línea \r\n).
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
 }

@@ -6,6 +6,15 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.8.1 · Exportar el listado de talleres
+
+*16 de diciembre de 2026*
+
+- **Exportar talleres (CSV)**: nuevo botón en la ventana «Datos», junto a «Exportar a Excel (CSV)». Guarda `talleres-AAAA-MM-DD.csv` con una fila por taller (de la A a la Z, también los que no tienen coches): teléfono, excedencia, nº de coches, «+1 semana», «+1 mes» y «Conf. cierre», y una fila final TOTAL.
+- Los recuentos son los mismos que las fichas de la pantalla: un taller en excedencia no da avisos de 1 semana / 1 mes.
+
+---
+
 ## 1.8.0 · Excedencia de taller
 
 *15 de diciembre de 2026*
