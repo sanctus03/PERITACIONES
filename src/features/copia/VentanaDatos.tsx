@@ -1,18 +1,20 @@
 // =============================================================================
 // VENTANA "DATOS"
 // -----------------------------------------------------------------------------
-// Taller nuevo, copia de seguridad, recuperar copia y exportar a Excel (CSV).
+// Tres pestañas: talleres, coches y copia de seguridad, con tarjetas de acción.
 // Sin Alert.alert (no funciona en la web): las confirmaciones son botones de
 // dos pulsaciones dentro de la propia ventana.
 // =============================================================================
 
 // Estado.
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import type { ComponentProps } from 'react';
 
 // Datos.
 import { useAlmacen } from '@/datos/almacen';
-import { fechaIso, hoy } from '@/datos/calculos';
+import { calcularTotales, fechaIso, hoy, idsExcedencia } from '@/datos/calculos';
 import { crearCopia, crearCsv, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
 import { aplicarArchivosCopia, reunirArchivos } from '@/datos/documentos';
 import type { Datos } from '@/datos/tipos';
@@ -22,7 +24,50 @@ import { elegirArchivo, guardarArchivo, PUEDE_RECUPERAR } from './archivos';
 import { VentanaImportar } from '@/features/importar/VentanaImportar';
 // Componentes y tema.
 import { Boton, Ventana } from '@/compartido/componentes';
-import { ESPACIO, useTema } from '@/compartido/tema';
+import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
+
+// Pestañas de la ventana.
+type Pestana = 'talleres' | 'coches' | 'copia';
+type NombreIcono = ComponentProps<typeof Ionicons>['name'];
+const PESTANAS: { clave: Pestana; texto: string; corto: string; icono: NombreIcono }[] = [
+  { clave: 'talleres', texto: 'Talleres', corto: 'Talleres', icono: 'business-outline' },
+  { clave: 'coches', texto: 'Coches', corto: 'Coches', icono: 'car-outline' },
+  { clave: 'copia', texto: 'Copia de seguridad', corto: 'Copia', icono: 'shield-checkmark-outline' },
+];
+
+// Tarjeta de acción: icono de color, título y una línea de descripción.
+interface PropsTarjeta {
+  titulo: string; // Qué hace.
+  descripcion: string; // Una línea de ayuda.
+  icono: NombreIcono; // Icono del círculo.
+  color: string; // Color del icono.
+  fondoIcono: string; // Fondo del círculo.
+  onPress: () => void; // Al pulsarla.
+  peligro?: boolean; // Estilo rojo (borrados).
+}
+export function TarjetaAccion({ titulo, descripcion, icono, color, fondoIcono, onPress, peligro }: PropsTarjeta) {
+  const { colores } = useTema();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${titulo}. ${descripcion}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        estilos.tarjeta,
+        { backgroundColor: peligro ? colores.graveSuave : colores.relleno, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <View style={[estilos.circulo, { backgroundColor: fondoIcono }]}>
+        <Ionicons name={icono} size={22} color={color} />
+      </View>
+      <View style={estilos.tarjetaTextos}>
+        <Text style={[estilos.tarjetaTitulo, { color: peligro ? colores.grave : colores.texto }]}>{titulo}</Text>
+        <Text style={[estilos.pequeno, { color: peligro ? colores.grave : colores.textoSecundario }]}>{descripcion}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colores.textoSecundario} />
+    </Pressable>
+  );
+}
 
 // Propiedades.
 interface Props {
@@ -59,6 +104,23 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const [importando, setImportando] = useState(false);
   // ¿Se importa solo una lista de talleres?
   const [soloTalleres, setSoloTalleres] = useState(false);
+
+  // Pestaña activa (la ventana sigue montada, así que se recuerda durante la sesión) y ancho (en pantallas estrechas, etiquetas cortas).
+  const [pestana, setPestanaEstado] = useState<Pestana>('talleres');
+  const { width } = useWindowDimensions();
+  const estrecho = width < 420;
+  const elegirPestana = (p: Pestana) => {
+    setPestanaEstado(p);
+  };
+  // Resumen de coches y talleres.
+  const enExcedencia = useMemo(() => idsExcedencia(talleres), [talleres]);
+  const totales = useMemo(() => calcularTotales(coches, undefined, enExcedencia), [coches, enExcedencia]);
+  const resumen =
+    pestana === 'talleres'
+      ? `${talleres.length} ${talleres.length === 1 ? 'taller' : 'talleres'} · ${enExcedencia.size} en excedencia`
+      : pestana === 'coches'
+        ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre`
+        : 'Guarda todos tus talleres, coches y documentos en un archivo';
 
   // Al abrir, limpiamos todo.
   useEffect(() => {
@@ -109,6 +171,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
       // Esperamos confirmación.
       setPendiente(datos);
       setArchivosPendientes(archivos);
+      // La confirmación vive en la pestaña de copia.
+      elegirPestana('copia');
       avisar(
         `La copia tiene ${datos.talleres.length} talleres y ${datos.coches.length} coches. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches).`,
       );
@@ -186,22 +250,67 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
       <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
         Los datos se guardan solo en este dispositivo. Para pasarlos a otro, guarda una copia de seguridad y recupérala allí.
       </Text>
-      <View style={estilos.botones}>
-        <Boton texto="+ Taller nuevo" onPress={onNuevoTaller} />
-        <Boton texto="Guardar copia de seguridad" onPress={guardarCopia} />
-        {PUEDE_RECUPERAR ? <Boton texto="Recuperar copia" onPress={recuperar} /> : null}
-        {PUEDE_RECUPERAR ? <Boton texto="Importar Excel, ODS, CSV o PDF" onPress={() => { setSoloTalleres(false); setImportando(true); }} /> : null}
-        <Boton texto="Exportar a Excel (CSV)" onPress={exportar} />
-        <Boton texto="Exportar talleres (CSV)" onPress={exportarTalleres} />
-        {PUEDE_RECUPERAR ? <Boton texto="Importar lista de talleres" onPress={() => { setSoloTalleres(true); setImportando(true); }} /> : null}
+      <View accessibilityRole="tablist" style={[estilos.pestanas, { backgroundColor: colores.relleno }]}>
+        {PESTANAS.map((p) => {
+          const activa = p.clave === pestana;
+          return (
+            <Pressable
+              key={p.clave}
+              accessibilityRole="tab"
+              accessibilityLabel={p.texto}
+              accessibilityState={{ selected: activa }}
+              onPress={() => elegirPestana(p.clave)}
+              style={[estilos.pestana, activa && { backgroundColor: colores.primario }]}
+            >
+              <Ionicons name={p.icono} size={20} color={activa ? colores.sobrePrimario : colores.textoSecundario} />
+              <Text numberOfLines={1} style={[estilos.pestanaTexto, { color: activa ? colores.sobrePrimario : colores.textoSecundario }]}>
+                {estrecho ? p.corto : p.texto}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
+      <Text style={[estilos.resumen, { color: colores.texto }]}>{resumen}</Text>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
-      {pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
-      <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
-      <View style={estilos.botones}>
-        <Boton tipo="peligro" texto={borrando === 'coches' ? 'Pulsa otra vez para borrar los coches' : 'Borrar solo los coches'} onPress={() => borrar('coches')} />
-        <Boton tipo="peligro" texto={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} onPress={() => borrar('todo')} />
-      </View>
+      {pestana === 'copia' && pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
+
+      {pestana === 'talleres' ? (
+        <View style={estilos.botones}>
+          <TarjetaAccion titulo="+ Taller nuevo" descripcion="Añade un taller con su teléfono" icono="add-circle-outline" color={colores.primario} fondoIcono={colores.relleno} onPress={onNuevoTaller} />
+          {PUEDE_RECUPERAR ? (
+            <TarjetaAccion titulo="Importar lista de talleres" descripcion="Nombres, teléfonos y excedencias desde un archivo" icono="download-outline" color={colores.primario} fondoIcono={colores.relleno} onPress={() => { setSoloTalleres(true); setImportando(true); }} />
+          ) : null}
+          <TarjetaAccion titulo="Exportar talleres (CSV)" descripcion="Tu lista de talleres para Excel" icono="share-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={exportarTalleres} />
+        </View>
+      ) : null}
+
+      {pestana === 'coches' ? (
+        <>
+          <View style={estilos.botones}>
+            {PUEDE_RECUPERAR ? (
+              <TarjetaAccion titulo="Importar Excel, ODS, CSV o PDF" descripcion="Tu hoja, listado de encargos o carátulas" icono="download-outline" color={colores.primario} fondoIcono={colores.relleno} onPress={() => { setSoloTalleres(false); setImportando(true); }} />
+            ) : null}
+            <TarjetaAccion titulo="Exportar a Excel (CSV)" descripcion="Todos los coches en una hoja de cálculo" icono="share-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={exportar} />
+          </View>
+          <Text style={[estilos.zona, { color: colores.grave }]}>Zona de peligro</Text>
+          <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
+          <TarjetaAccion peligro titulo={borrando === 'coches' ? 'Pulsa otra vez para borrar los coches' : 'Borrar solo los coches'} descripcion="Los talleres y sus teléfonos se quedan" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('coches')} />
+        </>
+      ) : null}
+
+      {pestana === 'copia' ? (
+        <>
+          <View style={estilos.botones}>
+            <TarjetaAccion titulo="Guardar copia de seguridad" descripcion="Un archivo con todo, para pasarlo a otro dispositivo" icono="save-outline" color={colores.primario} fondoIcono={colores.relleno} onPress={guardarCopia} />
+            {PUEDE_RECUPERAR ? (
+              <TarjetaAccion titulo="Recuperar copia" descripcion="Vuelve a cargar una copia guardada" icono="refresh-outline" color={colores.cierre} fondoIcono={colores.cierreSuave} onPress={recuperar} />
+            ) : null}
+          </View>
+          <Text style={[estilos.zona, { color: colores.grave }]}>Zona de peligro</Text>
+          <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
+          <TarjetaAccion peligro titulo={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} descripcion="Talleres, coches y documentos de este dispositivo" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('todo')} />
+        </>
+      ) : null}
       <VentanaImportar visible={importando} soloTalleres={soloTalleres} onCerrar={() => setImportando(false)} />
     </Ventana>
   );
@@ -212,4 +321,13 @@ const estilos = StyleSheet.create({
   texto: { fontSize: 15, lineHeight: 21 },
   pequeno: { fontSize: 13, lineHeight: 18 },
   botones: { gap: ESPACIO.s },
+  pestanas: { flexDirection: 'row', borderRadius: RADIO.m, padding: ESPACIO.xs, gap: ESPACIO.xs },
+  pestana: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: ESPACIO.s, paddingHorizontal: ESPACIO.xs, borderRadius: RADIO.s, minHeight: 56 },
+  pestanaTexto: { fontSize: 12, fontWeight: '600' },
+  resumen: { fontSize: 16, fontWeight: '600' },
+  zona: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', marginTop: ESPACIO.s },
+  tarjeta: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.m, padding: ESPACIO.m, borderRadius: RADIO.m, minHeight: 64 },
+  circulo: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  tarjetaTextos: { flex: 1, gap: 2 },
+  tarjetaTitulo: { fontSize: 16, fontWeight: '600' },
 });
