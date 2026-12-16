@@ -6,6 +6,14 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.8.4 · Datos por pestañas
+
+*16 de diciembre de 2026*
+
+- **La ventana «Datos» se divide en tres pestañas**: Talleres, Coches y Copia de seguridad. Cada una muestra un resumen (nº de talleres y excedencias, avisos de los coches, o qué guarda la copia) y sus acciones como tarjetas con icono de color y una línea de ayuda. Los borrados quedan en una «Zona de peligro» aparte, con la misma confirmación de dos pulsaciones. Recuerda la última pestaña usada.
+
+---
+
 ## 1.8.3 · Importar la lista de talleres
 
 *16 de diciembre de 2026*
