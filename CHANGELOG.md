@@ -6,6 +6,15 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.8.3 · Importar la lista de talleres
+
+*16 de diciembre de 2026*
+
+- **Botón «Importar lista de talleres»** en Datos: lee la lista que exporta «Exportar talleres (CSV)» (también si se guarda como Excel u ODS) y añade a tus datos el nombre, el teléfono y la excedencia de cada taller. Los talleres que ya tienes se completan (teléfono nuevo, excedencia activada) y no se borra nada; los recuentos y la fila TOTAL se ignoran.
+- «Importar Excel, ODS, CSV o PDF» también reconoce esa lista. Si el archivo no trae coches, «Sustituir todos mis datos» no se ofrece, para no borrar los coches por error.
+
+---
+
 ## 1.8.2 · Logo de MMT
 
 *16 de diciembre de 2026*

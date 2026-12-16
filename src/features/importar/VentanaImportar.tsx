@@ -29,10 +29,11 @@ const ACEPTA = '.xlsx,.xls,.ods,.csv,.txt,.pdf';
 interface Props {
   visible: boolean; // ¿Se ve?
   onCerrar: () => void; // Al cerrar.
+  soloTalleres?: boolean; // Importa solo la lista de talleres (nombre, teléfono, excedencia); si el archivo trae coches, se ignoran.
 }
 
 // Ventana de importar.
-export function VentanaImportar({ visible, onCerrar }: Props) {
+export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Props) {
   // Colores.
   const { colores } = useTema();
   // Acción de importar y datos actuales (para avisar de lo que se sustituye).
@@ -76,9 +77,11 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
       setLeyendo(true);
       // Contenido del archivo.
       const resultado = await leerArchivoImportado(archivo.nombre, archivo.bytes, hoy());
+      // Solo talleres: los coches del archivo se ignoran.
+      if (soloTalleres) resultado.coches = [];
       // Sin nada, es un error.
       if (resultado.talleres.length === 0 && resultado.coches.length === 0) {
-        setMensaje(resultado.avisos[0] ?? 'No se ha encontrado ningún taller ni coche en el archivo.');
+        setMensaje(soloTalleres ? 'No se encuentra la columna TALLER' : (resultado.avisos[0] ?? 'No se ha encontrado ningún taller ni coche en el archivo.'));
         setEsError(true);
       } else setLeido(resultado);
     } catch (e) {
@@ -97,6 +100,7 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
     setLeido(null);
     setMensaje(
       `Añadidos ${r.talleresNuevos} talleres y ${r.cochesAnadidos} coches.` +
+        (r.talleresUnidos > 0 ? ` ${r.talleresUnidos} ${r.talleresUnidos === 1 ? 'taller ya estaba' : 'talleres ya estaban'} y se ${r.talleresUnidos === 1 ? 'ha completado' : 'han completado'}.` : '') +
         (r.cochesOmitidos > 0 ? ` ${r.cochesOmitidos} coches no se añadieron porque ya estaban en su taller.` : '') +
         (r.telefonosRellenados > 0 ? ` Se completó el teléfono de ${r.telefonosRellenados} ${r.telefonosRellenados === 1 ? 'taller' : 'talleres'}.` : ''),
     );
@@ -116,9 +120,11 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
 
   // Dibujo.
   return (
-    <Ventana visible={visible} titulo="Importar" onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
+    <Ventana visible={visible} titulo={soloTalleres ? 'Importar talleres' : 'Importar'} onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
       <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
-        Crea tus talleres y coches desde la hoja de cálculo: Excel (.xlsx y .xls antiguo), LibreOffice (.ods), CSV o un PDF de la hoja; también el listado de encargos de la aseguradora (.xls o PDF). El archivo se lee en este dispositivo y no se envía a ningún sitio.
+        {soloTalleres
+          ? 'Elige la lista de talleres (por ejemplo, la que exporta «Exportar talleres (CSV)»; también en Excel o LibreOffice). Se añade el nombre, el teléfono y la excedencia; los talleres que ya tienes se completan, sin borrar nada.'
+          : 'Crea tus talleres y coches desde la hoja de cálculo: Excel (.xlsx y .xls antiguo), LibreOffice (.ods), CSV o un PDF de la hoja; también el listado de encargos de la aseguradora (.xls o PDF). El archivo se lee en este dispositivo y no se envía a ningún sitio.'}
       </Text>
       <Boton texto={leyendo ? 'Leyendo…' : 'Elegir archivo'} onPress={leyendo ? () => {} : elegir} />
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
@@ -141,11 +147,17 @@ export function VentanaImportar({ visible, onCerrar }: Props) {
           ))}
           {leido.avisos.length > 5 ? <Text style={[estilos.texto, { color: colores.textoSecundario }]}>… y {leido.avisos.length - 5} avisos más.</Text> : null}
           <Boton tipo="primario" texto="Añadir a mis datos" onPress={anadir} />
+          {leido.coches.length === 0 ? (
+            <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
+              El archivo no trae coches: solo se puede añadir a tus datos (sustituir borraría todos tus coches).
+            </Text>
+          ) : (
           <Boton
             tipo="peligro"
             texto={confirmar ? `Pulsa otra vez: se borrarán ${talleresActuales} talleres y ${cochesActuales} coches` : 'Sustituir todos mis datos'}
             onPress={sustituir}
           />
+          )}
         </View>
       ) : null}
     </Ventana>

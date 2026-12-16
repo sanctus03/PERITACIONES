@@ -2,7 +2,7 @@
   "expo": {
     "name": "PERITAR",
     "slug": "coches-para-cerrar",
-    "version": "1.8.2",
+    "version": "1.8.3",
     "scheme": "cochesparacerrar",
     "userInterfaceStyle": "automatic",
     "web": {
