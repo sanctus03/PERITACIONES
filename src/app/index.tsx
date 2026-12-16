@@ -14,7 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Estado y efectos.
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 // Zona segura.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -288,11 +288,21 @@ export default function Pantalla() {
         <View style={estilos.columna}>
           {/* Título y botones. */}
           <View style={estilos.barra}>
-            <View style={estilos.titulo}>
-              <Text style={[estilos.textoTitulo, { color: colores.primario }]} accessibilityRole="header">
-                PERITAR
-              </Text>
-              <Text style={[estilos.subtitulo, { color: colores.textoSecundario }]}>Coches para cerrar</Text>
+            {/* Logo de MMT a la izquierda del título; el título se encoge antes de empujar los botones. */}
+            <View style={estilos.marca}>
+              <Image
+                source={require('../../assets/logo-mmt.png')}
+                style={[estilos.logo, { height: movil ? 32 : 40, width: (movil ? 32 : 40) * (971 / 481) }]}
+                resizeMode="contain"
+                accessibilityRole="image"
+                accessibilityLabel="MMT Seguros"
+              />
+              <View style={estilos.titulo}>
+                <Text style={[estilos.textoTitulo, { color: colores.primario }]} accessibilityRole="header">
+                  PERITAR
+                </Text>
+                <Text style={[estilos.subtitulo, { color: colores.textoSecundario }]}>Coches para cerrar</Text>
+              </View>
             </View>
             <View style={estilos.botones}>
               {/* En el móvil el "+ Coche" es el botón redondo de abajo. */}
@@ -502,6 +512,8 @@ const estilos = StyleSheet.create({
   contenido: { paddingHorizontal: ESPACIO.m, paddingTop: ESPACIO.m },
   columna: { width: '100%', maxWidth: 1240, alignSelf: 'center', gap: ESPACIO.s },
   barra: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: ESPACIO.s },
+  marca: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  logo: { borderRadius: 3, flexShrink: 0 },
   titulo: { flexShrink: 1 },
   textoTitulo: { fontSize: 26, fontWeight: '800', letterSpacing: 1.5, lineHeight: 30 },
   subtitulo: { fontSize: 12, fontWeight: '500' },
