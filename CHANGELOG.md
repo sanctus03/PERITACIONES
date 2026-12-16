@@ -6,6 +6,14 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.8.2 · Logo de MMT
+
+*16 de diciembre de 2026*
+
+- **Logo de MMT en la cabecera**: el logotipo de MMT Seguros aparece a la izquierda del título «PERITAR». En el móvil es algo más pequeño y el título se encoge si hace falta para que los botones sigan visibles.
+
+---
+
 ## 1.8.1 · Exportar el listado de talleres
 
 *16 de diciembre de 2026*
