@@ -57,6 +57,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const [borrando, setBorrando] = useState<'todo' | 'coches' | null>(null);
   // ¿Está abierta la ventana de importar?
   const [importando, setImportando] = useState(false);
+  // ¿Se importa solo una lista de talleres?
+  const [soloTalleres, setSoloTalleres] = useState(false);
 
   // Al abrir, limpiamos todo.
   useEffect(() => {
@@ -188,9 +190,10 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
         <Boton texto="+ Taller nuevo" onPress={onNuevoTaller} />
         <Boton texto="Guardar copia de seguridad" onPress={guardarCopia} />
         {PUEDE_RECUPERAR ? <Boton texto="Recuperar copia" onPress={recuperar} /> : null}
-        {PUEDE_RECUPERAR ? <Boton texto="Importar Excel, ODS, CSV o PDF" onPress={() => setImportando(true)} /> : null}
+        {PUEDE_RECUPERAR ? <Boton texto="Importar Excel, ODS, CSV o PDF" onPress={() => { setSoloTalleres(false); setImportando(true); }} /> : null}
         <Boton texto="Exportar a Excel (CSV)" onPress={exportar} />
         <Boton texto="Exportar talleres (CSV)" onPress={exportarTalleres} />
+        {PUEDE_RECUPERAR ? <Boton texto="Importar lista de talleres" onPress={() => { setSoloTalleres(true); setImportando(true); }} /> : null}
       </View>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
       {pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
@@ -199,7 +202,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
         <Boton tipo="peligro" texto={borrando === 'coches' ? 'Pulsa otra vez para borrar los coches' : 'Borrar solo los coches'} onPress={() => borrar('coches')} />
         <Boton tipo="peligro" texto={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} onPress={() => borrar('todo')} />
       </View>
-      <VentanaImportar visible={importando} onCerrar={() => setImportando(false)} />
+      <VentanaImportar visible={importando} soloTalleres={soloTalleres} onCerrar={() => setImportando(false)} />
     </Ventana>
   );
 }

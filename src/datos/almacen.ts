@@ -340,6 +340,8 @@ export const useAlmacen = create<Almacen>()(
           const existente = porNombre.get(normalizar(limpio.nombre)) ?? previos.find((t) => t.id === idParecido);
           if (existente) {
             talleresUnidos++;
+            // El archivo lo marca en excedencia: se activa (en «añadir» nunca se quita).
+            if (limpio.excedencia === true) existente.excedencia = true;
             // El archivo trae teléfonos: se añaden los que el taller no tenga ya (comparando solo las cifras).
             if (limpio.telefono) {
               const cifras = (n: string) => n.replace(/\D/g, '');

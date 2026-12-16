@@ -447,6 +447,54 @@ interface Agrupado {
   encargos: string[]; // Números de encargo (solo si el encargo no trae siniestro).
 }
 
+// ¿Es una celda «sí»? (SÍ, SI, X, 1, VERDADERO, TRUE).
+function esSi(texto: string): boolean {
+  return ['SI', 'X', '1', 'TRUE', 'VERDADERO'].includes(normalizar(texto.trim()));
+}
+
+// Interpreta una lista de talleres (sin coches): cabecera con TALLER (o NOMBRE / TALLERES) y sin MATRÍCULA.
+// Lee el nombre, el teléfono (con varios números tal cual) y la excedencia (SÍ). Los recuentos se ignoran
+// y la fila TOTAL no es un taller. Sin esa cabecera devuelve un resultado vacío.
+function interpretarListaTalleres(filas: string[][]): ResultadoImportar {
+  // Resultado vacío.
+  const talleres: Taller[] = [];
+  const avisos: string[] = [];
+  // Columna del nombre en una celda de cabecera: TALLER, TALLERES o NOMBRE (no «TELÉFONO TALLER» ni «EXCEDENCIA TALLER»).
+  const esNombre = (celda: string) => ['TALLER', 'TALLERES', 'NOMBRE'].includes(normalizar(celda.trim()));
+  // Cabecera: primera fila (de las 30 primeras) con una columna de nombre.
+  const posCabecera = filas.slice(0, 30).findIndex((fila) => fila.some(esNombre));
+  if (posCabecera < 0) return { talleres, coches: [], avisos };
+  // Posiciones de las columnas.
+  const cabecera = filas[posCabecera];
+  const colNombre = cabecera.findIndex(esNombre);
+  const colTelefono = cabecera.findIndex((c) => columnaDeCabecera(c) === 'telefono');
+  const colExcedencia = cabecera.findIndex((c) => normalizar(c).includes('EXCEDENCIA'));
+  // Talleres ya leídos, por nombre normalizado (un nombre repetido se junta).
+  const porNombre = new Map<string, Taller>();
+  for (const fila of filas.slice(posCabecera + 1)) {
+    // Nombre limpio; sin nombre, la fila no vale.
+    const nombre = mayusculas(limpiarNombreTaller(fila[colNombre] ?? ''));
+    if (!nombre) continue;
+    // La fila de totales no es un taller.
+    if (/^(TOTAL|TOTALES)$/.test(normalizar(nombre))) continue;
+    // Teléfono: «600000001 / 600000002» se queda tal cual.
+    const telefono = colTelefono >= 0 ? limpiarTelefono(fila[colTelefono] ?? '') : '';
+    const excedencia = colExcedencia >= 0 && esSi(fila[colExcedencia] ?? '');
+    // ¿Repetido? Se completan el teléfono y la excedencia.
+    const previo = porNombre.get(normalizar(nombre));
+    if (previo) {
+      if (!previo.telefono && telefono) previo.telefono = telefono;
+      if (excedencia) previo.excedencia = true;
+      continue;
+    }
+    const nuevo: Taller = { id: crearId('t'), nombre, telefono, ...(excedencia ? { excedencia: true } : null) };
+    porNombre.set(normalizar(nombre), nuevo);
+    talleres.push(nuevo);
+  }
+  // Sin coches: solo talleres.
+  return { talleres, coches: [], avisos };
+}
+
 // Interpreta las filas de una hoja y crea talleres y coches.
 // Admite la hoja agrupada por taller (fila-banda con el nombre y luego sus coches) y la plana (columna TALLER).
 // "referencia" es la fecha de hoy: sirve para deducir el año de las fechas escritas sin año ("04-12").
@@ -457,8 +505,8 @@ export function interpretarTabla(filas: string[][], referencia: Date): Resultado
   const avisos: string[] = [];
   // Buscamos la fila de cabecera: la primera (entre las 30 primeras) con una celda "MATRICULA" (o «Objeto», en el listado de encargos).
   const posCabecera = filas.slice(0, 30).findIndex((fila) => fila.some((c) => columnaDeCabecera(c) === 'matricula'));
-  // Sin cabecera, no hay nada que leer.
-  if (posCabecera < 0) return { talleres, coches, avisos };
+  // Sin cabecera de coches: quizá sea una lista de talleres (la que exporta «Exportar talleres (CSV)»).
+  if (posCabecera < 0) return interpretarListaTalleres(filas);
   // Posición de cada columna.
   const columnas: Partial<Record<Columna, number>> = {};
   filas[posCabecera].forEach((celda, posicion) => {
