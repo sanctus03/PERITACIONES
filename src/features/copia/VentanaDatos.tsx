@@ -16,10 +16,13 @@ import type { ComponentProps } from 'react';
 import { useAlmacen } from '@/datos/almacen';
 import { calcularTotales, fechaIso, hoy, idsExcedencia } from '@/datos/calculos';
 import { crearCopia, crearCsv, crearCsvCerrados, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
-import { aplicarArchivosCopia, reunirArchivos } from '@/datos/documentos';
-import type { Datos } from '@/datos/tipos';
+import { almacenBlobs, aplicarArchivosCopia, base64ABlob, reunirArchivos } from '@/datos/documentos';
+import { planificarRecuperacion } from '@/datos/recuperar';
+import type { Coche, Datos } from '@/datos/tipos';
 // Archivos (nativo o web).
-import { elegirArchivo, guardarArchivo, PUEDE_RECUPERAR } from './archivos';
+import { elegirArchivo, elegirArchivoBinario, guardarArchivo, PUEDE_RECUPERAR } from './archivos';
+// Lectura de hojas de cálculo y PDFs.
+import { leerArchivoImportado } from '@/features/importar/leerArchivo';
 // Ventana para importar desde Excel, ODS, CSV o PDF.
 import { VentanaImportar } from '@/features/importar/VentanaImportar';
 // Componentes y tema.
@@ -87,6 +90,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const cerrados = useAlmacen((s) => s.cerrados);
   const vaciarCerrados = useAlmacen((s) => s.vaciarCerrados);
   const restaurarCerrados = useAlmacen((s) => s.restaurarCerrados);
+  const recuperarCerradosDe = useAlmacen((s) => s.recuperarCerradosDe);
+  const quitarCerrados = useAlmacen((s) => s.quitarCerrados);
   const reemplazarTodo = useAlmacen((s) => s.reemplazarTodo);
   const borrarTodo = useAlmacen((s) => s.borrarTodo);
   const borrarCoches = useAlmacen((s) => s.borrarCoches);
@@ -103,6 +108,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const [confirmar, setConfirmar] = useState(false);
   // Borrado pendiente de segunda pulsación: 'todo', 'coches' o ninguno.
   const [borrando, setBorrando] = useState<'todo' | 'coches' | 'cerrados' | null>(null);
+  // Recuperar cerrados: lo que se pasaría a «Cerrados» (a la espera de confirmar), de qué datos y de qué día es el archivo.
+  const [recuperables, setRecuperables] = useState<{ coches: Coche[]; origen: Datos; fecha?: string; archivos: Record<string, string> } | null>(null);
   // ¿Está abierta la ventana de importar?
   const [importando, setImportando] = useState(false);
   // ¿Se importa solo una lista de talleres?
@@ -136,6 +143,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     setConfirmar(false);
     setBorrando(null);
     setImportando(false);
+    setRecuperables(null);
   }, [visible]);
 
   // Muestra un mensaje.
@@ -182,6 +190,61 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo leer la copia.', true);
     }
+  };
+
+  // Elige una copia JSON o una hoja (Excel, ODS, CSV, PDF) antigua y calcula qué coches pasarían a «Cerrados».
+  const elegirParaRecuperar = async () => {
+    setRecuperables(null);
+    try {
+      const archivo = await elegirArchivoBinario('.json,.xlsx,.xls,.ods,.csv,.txt,.pdf');
+      if (!archivo) return;
+      // Una copia empieza por «{» (tras un posible BOM); lo demás va por el importador.
+      const inicio = new TextDecoder().decode(archivo.bytes.slice(0, 16)).replace(/^\uFEFF/, '').trimStart();
+      let origen: Datos;
+      let fecha: string | undefined;
+      let archivos: Record<string, string> = {};
+      if (inicio.startsWith('{')) {
+        const leida = leerCopiaCompleta(new TextDecoder().decode(archivo.bytes));
+        origen = leida.datos;
+        fecha = leida.fecha;
+        archivos = leida.archivos;
+      } else {
+        const hoja = await leerArchivoImportado(archivo.nombre, archivo.bytes, hoy());
+        origen = { talleres: hoja.talleres, coches: hoja.coches };
+        fecha = archivo.modificado;
+      }
+      const lista = planificarRecuperacion({ talleres, coches, cerrados }, origen, fecha);
+      if (lista.length === 0) return avisar('No hay coches que recuperar: todos los del archivo ya están en tu lista o en Cerrados.');
+      avisar('');
+      setRecuperables({ coches: lista, origen, fecha, archivos });
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'No se pudo leer el archivo.', true);
+    }
+  };
+
+  // Pasa a «Cerrados» los coches calculados (con «Deshacer» en el aviso). Nada más cambia.
+  const aplicarRecuperacion = async () => {
+    const r = recuperables;
+    setRecuperables(null);
+    if (!r) return;
+    // Los archivos de documentos que traiga la copia se guardan (los que no, quedan como «archivo no disponible»).
+    const almacen = almacenBlobs();
+    if (almacen) {
+      for (const coche of r.coches) {
+        for (const d of coche.documentos ?? []) {
+          if (typeof r.archivos[d.id] !== 'string') continue;
+          try {
+            await almacen.guardar(d.id, base64ABlob(r.archivos[d.id], d.mime));
+          } catch {
+            // Sin ese archivo, el documento queda como «no disponible».
+          }
+        }
+      }
+    }
+    const { anadidos, ids } = recuperarCerradosDe(r.origen, r.fecha);
+    const texto = `${anadidos} ${anadidos === 1 ? 'coche pasado' : 'coches pasados'} a Cerrados`;
+    onBorrado(texto, () => quitarCerrados(ids));
+    avisar(`${texto}. Puedes deshacerlo unos segundos desde el aviso de abajo.`);
   };
 
   // Sustituye los datos (dos pulsaciones).
@@ -292,6 +355,21 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
       </View>
       <Text style={[estilos.resumen, { color: colores.texto }]}>{resumen}</Text>
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
+      {pestana === 'copia' && recuperables ? (
+        <View style={[estilos.vistaPrevia, { backgroundColor: colores.relleno }]}>
+          <Text style={[estilos.resumen, { color: colores.texto }]}>
+            Se pasarán {recuperables.coches.length} {recuperables.coches.length === 1 ? 'coche' : 'coches'} a Cerrados
+          </Text>
+          {recuperables.coches.slice(0, 10).map((c) => (
+            <Text key={c.id} style={[estilos.pequeno, { color: colores.textoSecundario }]}>
+              {[c.modelo, c.matricula, c.nombreTaller || talleres.find((t) => t.id === c.tallerId)?.nombre || '(sin taller)'].filter(Boolean).join(' · ')}
+            </Text>
+          ))}
+          {recuperables.coches.length > 10 ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>y {recuperables.coches.length - 10} más</Text> : null}
+          <Boton tipo="primario" texto="Pasar a Cerrados" onPress={aplicarRecuperacion} />
+          <Boton texto="Cancelar" onPress={() => setRecuperables(null)} />
+        </View>
+      ) : null}
       {pestana === 'copia' && pendiente ? <Boton tipo="peligro" texto={confirmar ? 'Pulsa otra vez para confirmar' : 'Sustituir datos'} onPress={sustituir} /> : null}
 
       {pestana === 'talleres' ? (
@@ -327,6 +405,9 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
             {PUEDE_RECUPERAR ? (
               <TarjetaAccion titulo="Recuperar copia" descripcion="Vuelve a cargar una copia guardada" icono="refresh-outline" color={colores.cierre} fondoIcono={colores.cierreSuave} onPress={recuperar} />
             ) : null}
+            {PUEDE_RECUPERAR ? (
+              <TarjetaAccion titulo="Recuperar cerrados de una copia antigua" descripcion="Pasa a Cerrados los coches de una copia o Excel antiguo que ya no están en tu lista" icono="archive-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={elegirParaRecuperar} />
+            ) : null}
           </View>
           <Text style={[estilos.zona, { color: colores.grave }]}>Zona de peligro</Text>
           <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
@@ -347,6 +428,7 @@ const estilos = StyleSheet.create({
   pestana: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: ESPACIO.s, paddingHorizontal: ESPACIO.xs, borderRadius: RADIO.s, minHeight: 56 },
   pestanaTexto: { fontSize: 12, fontWeight: '600' },
   resumen: { fontSize: 16, fontWeight: '600' },
+  vistaPrevia: { gap: ESPACIO.s, padding: ESPACIO.m, borderRadius: RADIO.m },
   zona: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', marginTop: ESPACIO.s },
   tarjeta: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.m, padding: ESPACIO.m, borderRadius: RADIO.m, minHeight: 64 },
   circulo: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

@@ -91,6 +91,7 @@ export function elegirArchivo(): Promise<string | null> {
 export interface ArchivoBinario {
   nombre: string; // Nombre del archivo.
   bytes: Uint8Array; // Contenido.
+  modificado?: string; // Día en que se modificó por última vez (AAAA-MM-DD), si se sabe.
 }
 
 // Tamaño máximo de un archivo para importar (20 MB).
@@ -114,7 +115,7 @@ export function elegirArchivoBinario(accept: string): Promise<ArchivoBinario | n
       // Demasiado grande: no lo leemos.
       if (archivo.size > TAMANO_MAXIMO_IMPORTAR) return rechazar(new Error('El archivo es demasiado grande (máximo 20 MB).'));
       // Leemos sus bytes.
-      archivo.arrayBuffer().then((buffer) => resolver({ nombre: archivo.name, bytes: new Uint8Array(buffer) }), rechazar);
+      archivo.arrayBuffer().then((buffer) => resolver({ nombre: archivo.name, bytes: new Uint8Array(buffer), modificado: archivo.lastModified ? new Date(archivo.lastModified).toISOString().slice(0, 10) : undefined }), rechazar);
     });
     // Si cierra el selector sin elegir, null.
     entrada.addEventListener('cancel', () => resolver(null));

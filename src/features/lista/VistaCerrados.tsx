@@ -68,9 +68,9 @@ export function VistaCerrados({ talleres, cerrados, busqueda, onReabrir, onBorra
               </View>
               <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>
                 {[
-                  taller ? taller.nombre : '(SIN TALLER)',
+                  taller ? taller.nombre : coche.nombreTaller || '(SIN TALLER)',
                   coche.fechaEntrada ? `Entrada ${fechaLarga(coche.fechaEntrada)}` : 'Sin fecha de entrada',
-                  coche.fechaCierre ? `Cerrado ${fechaLarga(coche.fechaCierre)}` : 'Cerrado',
+                  coche.fechaCierre ? `Cerrado ${fechaLarga(coche.fechaCierre)}` : coche.cierreAproximado ? `Cierre: después del ${fechaLarga(coche.cierreAproximado)}` : 'Cierre: sin fecha',
                 ].join(' · ')}
               </Text>
               {coche.observaciones ? <Text style={[estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }]}>{coche.observaciones}</Text> : null}

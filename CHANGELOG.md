@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.9.1 · Recuperar cerrados de una copia antigua
+
+*21 de diciembre de 2026*
+
+- **Datos → Copia de seguridad → «Recuperar cerrados de una copia antigua»**: los coches que se cerraron antes de la 1.9.0 se borraron, pero si los tienes en una copia de seguridad (.json) o en un Excel, ODS, CSV o PDF antiguo, se pasan a «Cerrados». Primero sale la vista previa («Se pasarán N coches a Cerrados», con los primeros de la lista) y se aplica con «Pasar a Cerrados» (o «Cancelar»); después, «Deshacer».
+- Solo pasan los coches cuya matrícula no está ya en tu lista ni en Cerrados (sin matrícula, se comparan por modelo y siniestros). No se cambia nada más y no se crea ningún taller: si el taller ya no existe, se muestra su nombre del archivo; al reabrir el coche se crea o se usa el taller con ese nombre.
+- En «Cerrados», los recuperados sin fecha muestran «Cierre: después del dd-mm-aaaa» (el día de la copia) o «Cierre: sin fecha», y van al final. Los documentos cuyo archivo no se guardó muestran «Archivo no disponible».
+
+---
+
 ## 1.9.0 · Carpeta de Cerrados
 
 *21 de diciembre de 2026*

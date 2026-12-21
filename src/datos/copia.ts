@@ -78,7 +78,8 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
     const id = texto(c?.id, 100);
     const tallerId = texto(c?.tallerId, 100);
     // Sin id, repetido o con un taller que no está en la copia, no vale.
-    if (!id || idsCoche.has(id) || !idsTaller.has(tallerId)) continue;
+    // (Los recuperados de una copia antigua pueden no tener taller: tallerId vacío en «Cerrados».)
+    if (!id || idsCoche.has(id) || (!idsTaller.has(tallerId) && !(cerrados && tallerId === ''))) continue;
     // Fecha de entrada: solo si es una fecha real.
     const fechaEntrada = leerFechaIso(texto(c.fechaEntrada, 10)) ? texto(c.fechaEntrada, 10) : '';
     // Observaciones y siniestros. Las copias antiguas no tenían el campo: sus siniestros venían
@@ -109,8 +110,11 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
       // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
       // Fecha de cierre (solo en «Cerrados»; si falta o no es una fecha, no se inventa: queda sin ella).
-      ...(cerrados && leerFechaIso(texto(c.fechaCierre, 10)) ? { fechaCierre: texto(c.fechaCierre, 10) } : null),
+      ...(cerrados && (leerFechaIso(texto(c.fechaCierre, 10)) || c.fechaCierre === '') ? { fechaCierre: texto(c.fechaCierre, 10) } : null),
       ...(documentos.length ? { documentos } : null),
+      // Cerrados recuperados: nombre del taller que ya no existe y día de la copia de la que vienen.
+      ...(cerrados && texto(c.nombreTaller, 200) ? { nombreTaller: texto(c.nombreTaller, 200) } : null),
+      ...(cerrados && leerFechaIso(texto(c.cierreAproximado, 10)) ? { cierreAproximado: texto(c.cierreAproximado, 10) } : null),
     });
   }
   return coches;
@@ -122,7 +126,7 @@ export function leerCopia(contenido: string): Datos {
 }
 
 // Como leerCopia, pero devuelve también el contenido de los documentos (base64 por id), si la copia lo trae.
-export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: Record<string, string> } {
+export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: Record<string, string>; fecha?: string } {
   // Interpretamos el JSON.
   let bruto: unknown;
   try {
@@ -167,7 +171,9 @@ export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: 
   }
   // Datos comprobados.
   // «cerrados» solo va si hay (así una copia antigua se lee igual que antes).
-  return { datos: { talleres, coches, ...(cerrados.length ? { cerrados } : null) }, archivos };
+  // «fecha»: día en que se hizo la copia (AAAA-MM-DD), si el archivo la trae.
+  const dia = texto(objeto.fecha, 10);
+  return { datos: { talleres, coches, ...(cerrados.length ? { cerrados } : null) }, archivos, ...(leerFechaIso(dia) ? { fecha: dia } : null) };
 }
 
 // Pone un valor entre comillas para el CSV (las comillas de dentro se duplican).
@@ -196,7 +202,7 @@ function crearCsvCoches(datos: Datos, conFechaCierre: boolean): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [c.fechaCierre ? c.fechaCierre.split('-').reverse().join('-') : ''] : [])]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? c.nombreTaller ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [c.fechaCierre ? c.fechaCierre.split('-').reverse().join('-') : c.cierreAproximado ? `después del ${c.cierreAproximado.split('-').reverse().join('-')}` : ''] : [])]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
