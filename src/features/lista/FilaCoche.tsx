@@ -13,7 +13,7 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 // Cálculos de fechas y avisos.
-import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoDiasExactos, TEXTO_AVISO, type Aviso } from '@/datos/calculos';
+import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoDiasExactos, TEXTO_AVISO, type Aviso, type ColumnaOrden, type Orden } from '@/datos/calculos';
 // Tipos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
@@ -164,43 +164,53 @@ function Nota({ valor, onGuardar, estilo }: { valor: string; onGuardar: (texto: 
   );
 }
 
-// Columnas de la vista de tabla: [nombre, peso del ancho]. Las de "Por taller" y "Por fecha" cambian un poco.
+// Columnas de la tabla: clave de orden, nombre y peso del ancho. Todas se pueden ordenar pulsando su cabecera.
 // El número de siniestro va siempre el primero, a la izquierda del todo.
-export const COLUMNAS_TALLER: [string, number][] = [
-  ['Nº siniestro', 1],
-  ['Modelo', 1.4],
-  ['Matrícula', 0.9],
-  ['Entrada', 0.9],
-  ['Fecha cita', 1.2],
-  ['Observaciones', 2],
-  ['Taxi día libre', 0.8],
-  ['Estado tras semana', 1.3],
+export const COLUMNAS: { clave: ColumnaOrden; nombre: string; peso: number }[] = [
+  { clave: 'siniestro', nombre: 'Nº siniestro', peso: 1 },
+  { clave: 'taller', nombre: 'Taller', peso: 1.4 },
+  { clave: 'modelo', nombre: 'Modelo', peso: 1.2 },
+  { clave: 'matricula', nombre: 'Matrícula', peso: 0.9 },
+  { clave: 'taxi', nombre: 'Taxi día libre', peso: 0.8 },
+  { clave: 'entrada', nombre: 'F. entrada', peso: 0.9 },
+  { clave: 'cita', nombre: 'F. cita', peso: 1.1 },
+  { clave: 'aviso', nombre: 'Aviso', peso: 1.3 },
+  { clave: 'observaciones', nombre: 'Observaciones', peso: 1.6 },
 ];
-export const COLUMNAS_FECHA: [string, number][] = [
-  ['Nº siniestro', 1],
-  ['Modelo', 1.4],
-  ['Matrícula', 0.9],
-  ['Taller', 1.4],
-  ['Entrada', 0.8],
-  ['Fecha cita', 1.2],
-  ['Aviso', 1.4],
-  ['Observaciones', 1.6],
-];
+// Peso de una columna por su clave.
+const peso = (clave: ColumnaOrden) => COLUMNAS.find((c) => c.clave === clave)?.peso ?? 1;
 
-// Cabecera de la tabla (solo en pantallas anchas).
-export function CabeceraTabla({ columnas }: { columnas: [string, number][] }) {
+// Cabecera de la tabla (solo en pantallas anchas). Cada título es un botón que ordena por esa columna:
+// una pulsación ordena de menor a mayor y otra, de mayor a menor. La columna activa muestra ▲ o ▼.
+export function CabeceraTabla({ orden, onOrdenar }: { orden: Orden; onOrdenar: (columna: ColumnaOrden) => void }) {
   // Colores.
   const { colores } = useTema();
+  // Un título pulsable.
+  const titulo = (clave: ColumnaOrden, nombre: string, estilo: object) => {
+    const activa = orden.columna === clave;
+    return (
+      <Pressable
+        key={clave}
+        accessibilityRole="button"
+        accessibilityLabel={`Ordenar por ${nombre}`}
+        accessibilityState={{ selected: activa }}
+        accessibilityHint={activa ? (orden.sentido === 'asc' ? 'Ahora de menor a mayor' : 'Ahora de mayor a menor') : undefined}
+        onPress={() => onOrdenar(clave)}
+        style={[estilos.tituloCabecera, estilo]}
+      >
+        <Text style={[estilos.textoCabecera, { color: activa ? colores.primario : colores.textoSecundario }]} numberOfLines={1}>
+          {nombre}
+          {activa ? (orden.sentido === 'asc' ? ' ▲' : ' ▼') : ''}
+        </Text>
+      </Pressable>
+    );
+  };
   // Dibujo.
   return (
     <View style={[estilos.fila, estilos.cabecera, { borderTopColor: colores.separador, backgroundColor: colores.tarjeta }]}>
-      {columnas.map(([nombre, peso]) => (
-        <Text key={nombre} style={[estilos.textoCabecera, { flex: peso, color: colores.textoSecundario }]}>
-          {nombre}
-        </Text>
-      ))}
-      {/* Columna del botón «Conf. cierre». */}
-      <Text style={[estilos.textoCabecera, { width: ANCHO_MARCA, color: colores.textoSecundario }]}>Marca</Text>
+      {COLUMNAS.map((c) => titulo(c.clave, c.nombre, { flex: c.peso }))}
+      {/* Columna del botón «Conf. cierre» (marcados primero al ordenar). */}
+      {titulo('marca', 'Marca', { width: ANCHO_MARCA })}
     </View>
   );
 }
@@ -208,7 +218,8 @@ export function CabeceraTabla({ columnas }: { columnas: [string, number][] }) {
 // Propiedades de la fila.
 interface Props {
   coche: Coche; // El coche.
-  taller?: Taller; // Su taller (solo en la vista "Por fecha").
+  taller: Taller; // Su taller (nombre y teléfono salen en la propia fila).
+  onAbrirTaller?: () => void; // Al tocar el nombre del taller (abre su formulario sin abrir el coche).
   excedencia?: boolean; // ¿Su taller está en excedencia? No cuenta los días ni da aviso.
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
@@ -218,7 +229,7 @@ interface Props {
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function FilaCoche({ coche, taller, onAbrirTaller, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
@@ -228,12 +239,11 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
   const aviso = avisoCoche(coche, undefined, excedencia);
   // Color de los días exactos (columna «Aviso»): naranja desde 7 días, rojo desde 1 mes o sin fecha; si no, normal.
   const colorDias = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : colores.texto;
-  // Fecha de entrada con los días debajo (en «Por fecha» los días van en la columna Aviso, aquí solo la fecha).
+  // Fecha de entrada (los días van en la columna Aviso).
   const entrada = (
     <View>
       <Text style={[estilos.texto, { color: colores.texto }]}>{coche.fechaEntrada ? fechaCorta(coche.fechaEntrada) : '—'}</Text>
-      {dias !== null && !taller && !excedencia ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{textoDiasBase(dias, origen)}</Text> : null}
-    </View>
+          </View>
   );
   // Números de siniestro: uno por línea (si el coche tiene varios, salen todos en columna).
   const siniestros = (
@@ -243,6 +253,33 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
           {numero}
         </Text>
       ))}
+    </View>
+  );
+  // Taller: nombre (se puede pulsar para editar el taller), teléfono pequeño debajo y etiqueta si está en excedencia.
+  const celdaTaller = (
+    <View>
+      {taller.id && onAbrirTaller ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Editar taller ${taller.nombre}`}
+          hitSlop={4}
+          onPress={(e) => {
+            // Que el toque no llegue a la fila (no abrir el coche).
+            e.stopPropagation();
+            onAbrirTaller();
+          }}
+        >
+          <Text style={[estilos.texto, estilos.enlaceTaller, { color: colores.primario }]}>{taller.nombre}</Text>
+        </Pressable>
+      ) : (
+        <Text style={[estilos.texto, { color: colores.texto }]}>{taller.nombre}</Text>
+      )}
+      {taller.telefono ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{taller.telefono}</Text> : null}
+      {excedencia ? (
+        <View style={[estilos.etiquetaExcedencia, { backgroundColor: colores.relleno }]}>
+          <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.textoSecundario }]}>Excedencia</Text>
+        </View>
+      ) : null}
     </View>
   );
   // Columnas comunes.
@@ -265,8 +302,6 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
 
   // Vista de tabla (ordenador).
   if (tabla) {
-    // Pesos de las columnas.
-    const columnas = taller ? COLUMNAS_FECHA : COLUMNAS_TALLER;
     // Dibujo.
     return (
       <Pressable
@@ -278,49 +313,30 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
           { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed || !!hovered) },
         ]}
       >
-        <View style={{ flex: columnas[0][1] }}>{siniestros}</View>
-        <View style={{ flex: columnas[1][1] }}>
+        <View style={{ flex: peso('siniestro') }}>{siniestros}</View>
+        <View style={{ flex: peso('taller') }}>{celdaTaller}</View>
+        <View style={{ flex: peso('modelo') }}>
           <Text style={[estiloTexto, estilos.negrita]}>{coche.modelo}</Text>
           {etiquetaEspera}
         </View>
-        <Text style={[estiloTexto, estilos.matricula, { flex: columnas[2][1] }]}>{coche.matricula}</Text>
-        {taller ? (
-          <>
-            <View style={{ flex: columnas[3][1] }}>
-              <Text style={estiloTexto}>{taller.nombre}</Text>
-              {taller.telefono ? <Text style={estiloSecundario}>{taller.telefono}</Text> : null}
-            </View>
-            <View style={{ flex: columnas[4][1] }}>{entrada}</View>
-            <Text style={[estiloTexto, { flex: columnas[5][1] }]}>{coche.fechaCita}</Text>
-            {/* Aviso: días exactos desde la entrada (grandes y con el color del aviso), la pastilla y, pequeño, el estado si lo hay. */}
-            <View style={{ flex: columnas[6][1], gap: ESPACIO.xs }}>
-              {excedencia ? (
-                <Text style={[estilos.dias, { color: colores.textoSecundario }]}>Excedencia</Text>
-              ) : (
-                <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text>
-              )}
-              <PastillaAviso aviso={aviso} />
-              {coche.estado ? <Text style={estiloSecundario}>{coche.estado}</Text> : null}
-            </View>
-            <View style={{ flex: columnas[7][1] }}>
-              <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
-            </View>
-          </>
-        ) : (
-          <>
-            <View style={{ flex: columnas[3][1] }}>{entrada}</View>
-            <Text style={[estiloTexto, { flex: columnas[4][1] }]}>{coche.fechaCita}</Text>
-            <View style={{ flex: columnas[5][1] }}>
-              <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
-            </View>
-            <Text style={[estiloTexto, { flex: columnas[6][1] }]}>{coche.taxiDiaLibre}</Text>
-            <View style={{ flex: columnas[7][1], gap: ESPACIO.xs }}>
-              {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
-              <PastillaAviso aviso={aviso} />
-            </View>
-          </>
-        )}
-        {/* Botón «Conf. cierre» (no abre el formulario). */}
+        <Text style={[estiloTexto, estilos.matricula, { flex: peso('matricula') }]}>{coche.matricula}</Text>
+        <Text style={[estiloTexto, { flex: peso('taxi') }]}>{coche.taxiDiaLibre}</Text>
+        <View style={{ flex: peso('entrada') }}>{entrada}</View>
+        <Text style={[estiloTexto, { flex: peso('cita') }]}>{coche.fechaCita}</Text>
+        {/* Aviso: días exactos (grandes y con el color del aviso), la pastilla y, pequeño, el estado si lo hay. */}
+        <View style={{ flex: peso('aviso'), gap: ESPACIO.xs }}>
+          {excedencia ? (
+            <Text style={[estilos.dias, { color: colores.textoSecundario }]}>Excedencia</Text>
+          ) : (
+            <Text style={[estilos.dias, { color: colorDias }]}>{textoDiasExactos(dias, origen)}</Text>
+          )}
+          <PastillaAviso aviso={aviso} />
+          {coche.estado ? <Text style={estiloSecundario}>{coche.estado}</Text> : null}
+        </View>
+        <View style={{ flex: peso('observaciones') }}>
+          <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
+        </View>
+        {/* Botón «Conf. cierre» y clip de documentos (no abren el formulario). */}
         <View style={{ width: ANCHO_MARCA, gap: ESPACIO.xs }}>
           <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
           <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
@@ -356,21 +372,38 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
         </Text>
         <Text style={[estiloTexto, estilos.matricula]}>{coche.matricula}</Text>
       </View>
-      {/* Segunda línea: entrada, taller (en "Por fecha"), taxi y cita. */}
+      {/* Taller (se puede pulsar para editarlo) con su teléfono. */}
+      <View style={estilos.lineaTaller}>
+        {taller.id && onAbrirTaller ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Editar taller ${taller.nombre}`}
+            hitSlop={6}
+            onPress={(e) => {
+              e.stopPropagation();
+              onAbrirTaller();
+            }}
+          >
+            <Text style={[estilos.texto, estilos.enlaceTaller, { color: colores.primario }]}>{taller.nombre}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[estilos.texto, { color: colores.texto }]}>{taller.nombre}</Text>
+        )}
+        {taller.telefono ? <Text style={estiloSecundario}>{taller.telefono}</Text> : null}
+        {excedencia ? <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.textoSecundario }]}>Excedencia</Text> : null}
+      </View>
+      {/* Segunda línea: entrada, taxi y cita. */}
       <Text style={estiloSecundario}>
         {[
           coche.fechaEntrada ? `Entrada ${fechaCorta(coche.fechaEntrada)}${excedencia ? '' : ` (${textoDiasBase(dias, origen)})`}` : excedencia ? '' : 'Sin fecha de entrada',
-          taller ? `${taller.nombre}${taller.telefono ? ` · ${taller.telefono}` : ''}` : '',
           coche.taxiDiaLibre ? `Taxi libre ${coche.taxiDiaLibre}` : '',
           coche.fechaCita ? `Cita ${coche.fechaCita}` : '',
         ]
           .filter(Boolean)
           .join(' · ')}
       </Text>
-      {/* En «Por fecha», los días exactos con el color del aviso. */}
-      {taller ? (
-        <Text style={[estilos.dias, { color: excedencia ? colores.textoSecundario : colorDias }]}>{excedencia ? 'Excedencia' : textoDiasExactos(dias, origen)}</Text>
-      ) : null}
+      {/* Días exactos con el color del aviso. */}
+      <Text style={[estilos.dias, { color: excedencia ? colores.textoSecundario : colorDias }]}>{excedencia ? 'Excedencia' : textoDiasExactos(dias, origen)}</Text>
       {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
       <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
       {aviso && aviso !== 'sin-fecha' ? <PastillaAviso aviso={aviso} /> : null}
@@ -382,7 +415,11 @@ export function FilaCoche({ coche, taller, excedencia = false, tabla, onPress, o
 const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', gap: ESPACIO.m, paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.m - 2, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: 4, alignItems: 'flex-start' },
   cabecera: { paddingVertical: 6, borderLeftColor: 'transparent' },
+  tituloCabecera: { minHeight: 32, justifyContent: 'center' },
   textoCabecera: { fontSize: 12, fontWeight: '600' },
+  enlaceTaller: { fontWeight: '600' },
+  lineaTaller: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: ESPACIO.s },
+  etiquetaExcedencia: { alignSelf: 'flex-start', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, marginTop: 2 },
   texto: { fontSize: 15 },
   pequeno: { fontSize: 12 },
   negrita: { fontWeight: '700' },

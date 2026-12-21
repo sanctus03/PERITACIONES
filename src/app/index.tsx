@@ -2,7 +2,7 @@
 // PANTALLA ÚNICA: PERITAR (coches para cerrar)
 // -----------------------------------------------------------------------------
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
-// selector de vista Por taller / Por fecha / Cerrados) y debajo la lista, que es lo único
+// selector de vista Coches / Cerrados) y debajo la lista, que es lo único
 // que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
@@ -20,17 +20,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Datos.
 import { useAlmacen, useDatosCargados } from '@/datos/almacen';
-import { calcularTotales, filtrarPorAviso, idsExcedencia, type FiltroAviso } from '@/datos/calculos';
+import { calcularTotales, filtrarPorAviso, idsExcedencia, leerOrdenGuardado, ORDEN_INICIAL, type FiltroAviso, type Orden } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes y tema.
-import { Boton, Chip } from '@/compartido/componentes';
+import { Boton } from '@/compartido/componentes';
 import { ANCHO_TABLA, ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Pantallas.
 import { FormularioCoche } from '@/features/coches/FormularioCoche';
 import { VentanaDatos } from '@/features/copia/VentanaDatos';
 import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
 import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
-import { VistaPorFecha, VistaPorTaller } from '@/features/lista/Vistas';
+import { VistaCoches } from '@/features/lista/Vistas';
 import { VistaCerrados } from '@/features/lista/VistaCerrados';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
@@ -40,7 +40,7 @@ const CLAVE_PREFERENCIAS = 'coches-para-cerrar-preferencias';
 const MS_DESHACER = 8000;
 
 // Vistas posibles.
-type Vista = 'taller' | 'fecha' | 'cerrados';
+type Vista = 'coches' | 'cerrados';
 
 // Aviso con "Deshacer".
 interface Deshacer {
@@ -115,8 +115,9 @@ export default function Pantalla() {
 
   // Buscador y vista.
   const [busqueda, setBusqueda] = useState('');
-  const [vista, setVista] = useState<Vista>('taller');
-  const [ocultarVacios, setOcultarVacios] = useState(false);
+  const [vista, setVista] = useState<Vista>('coches');
+  // Orden de la tabla de coches (se recuerda entre sesiones).
+  const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
   // Filtro por aviso (se activa tocando "+1 semana" o "+1 mes").
   const [filtro, setFiltro] = useState<FiltroAviso>(null);
   // Ventanas abiertas.
@@ -142,23 +143,18 @@ export default function Pantalla() {
     limpiarHuerfanos(idsDocumentos([...useAlmacen.getState().coches, ...useAlmacen.getState().cerrados])).catch(() => {});
   }, [cargados]);
 
-  // Leemos las preferencias guardadas (si falla, se queda lo de por defecto).
+  // Leemos las preferencias guardadas (si falla, se queda lo de por defecto). Las antiguas traían la vista «taller» o
+  // «fecha»: leerOrdenGuardado las migra a la tabla única de coches.
   useEffect(() => {
     AsyncStorage.getItem(CLAVE_PREFERENCIAS)
-      .then((texto) => {
-        // Sin nada guardado.
-        if (!texto) return;
-        // Leemos los valores.
-        const p = JSON.parse(texto) as { vista?: Vista; ocultarVacios?: boolean };
-        if (p.vista === 'taller' || p.vista === 'fecha') setVista(p.vista);
-        if (typeof p.ocultarVacios === 'boolean') setOcultarVacios(p.ocultarVacios);
-      })
+      .then((texto) => setOrden(leerOrdenGuardado(texto)))
       .catch(() => {});
   }, []);
 
-  // Guarda las preferencias (sin esperar y sin preocuparse si falla).
-  const guardarPreferencias = (nuevaVista: Vista, nuevoOcultar: boolean) => {
-    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: nuevaVista, ocultarVacios: nuevoOcultar })).catch(() => {});
+  // Cambia el orden y lo guarda (sin esperar y sin preocuparse si falla).
+  const cambiarOrden = (nuevo: Orden) => {
+    setOrden(nuevo);
+    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: 'coches', orden: nuevo })).catch(() => {});
   };
 
   // El aviso "Deshacer" desaparece solo a los 8 segundos.
@@ -412,34 +408,20 @@ export default function Pantalla() {
           {/* Selector de vista. */}
           <View style={estilos.selector}>
             <View style={[estilos.segmentos, { backgroundColor: colores.relleno }]}>
-              {(['taller', 'fecha', 'cerrados'] as const).map((opcion) => (
+              {(['coches', 'cerrados'] as const).map((opcion) => (
                 <Pressable
                   key={opcion}
                   accessibilityRole="button"
                   accessibilityState={{ selected: vista === opcion }}
-                  onPress={() => {
-                    setVista(opcion);
-                    // «Cerrados» es una consulta puntual: al abrir la app se vuelve a la última vista de la lista.
-                    if (opcion !== 'cerrados') guardarPreferencias(opcion, ocultarVacios);
-                  }}
+                  onPress={() => setVista(opcion)}
                   style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
                 >
                   <Text style={{ color: vista === opcion ? colores.primario : colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
-                    {opcion === 'taller' ? 'Por taller' : opcion === 'fecha' ? 'Por fecha' : `Cerrados (${cerrados.length})`}
+                    {opcion === 'coches' ? `Coches (${coches.length})` : `Cerrados (${cerrados.length})`}
                   </Text>
                 </Pressable>
               ))}
             </View>
-            {vista === 'taller' ? (
-              <Chip
-                texto="Ocultar talleres sin coches"
-                activo={ocultarVacios}
-                onPress={() => {
-                  setOcultarVacios(!ocultarVacios);
-                  guardarPreferencias(vista, !ocultarVacios);
-                }}
-              />
-            ) : null}
           </View>
         </View>
       </View>
@@ -458,18 +440,16 @@ export default function Pantalla() {
               </Text>
               <Boton tipo="primario" icono="add" texto="Apuntar el primer coche" onPress={() => nuevoCoche()} />
             </View>
-          ) : vista === 'taller' ? (
-            <VistaPorTaller
+          ) : (
+            <VistaCoches
               {...propiedades}
-              mostrarVacios={!ocultarVacios && !filtro}
-              onEditarTaller={(id) => {
+              orden={orden}
+              onOrden={cambiarOrden}
+              onAbrirTaller={(id) => {
                 setIdTaller(id);
                 setTallerAbierto(true);
               }}
-              onNuevoCoche={(id) => nuevoCoche(id)}
             />
-          ) : (
-            <VistaPorFecha {...propiedades} />
           )}
         </View>
       </ScrollView>
@@ -522,6 +502,11 @@ export default function Pantalla() {
         onNuevoTaller={() => {
           setDatosAbierto(false);
           setIdTaller(null);
+          setTallerAbierto(true);
+        }}
+        onEditarTaller={(id) => {
+          setDatosAbierto(false);
+          setIdTaller(id);
           setTallerAbierto(true);
         }}
       />

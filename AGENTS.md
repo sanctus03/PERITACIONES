@@ -4,7 +4,7 @@ App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálcul
 
 ## Lo que la app debe hacer siempre (decisiones de santiago)
 
-- Mantener **todas** las funciones de la hoja: talleres con nombre y teléfono, coches con modelo, matrícula, taxi día libre, fecha de entrada, fecha de cita, estado tras semana y observaciones; vista **Por taller** (cuenta por taller y total de coches) y vista **Por fecha** (por fecha de entrada, sin fecha al final).
+- Mantener **todas** las funciones de la hoja: talleres con nombre y teléfono, coches con modelo, matrícula, taxi día libre, fecha de entrada, fecha de cita, estado tras semana y observaciones; una única tabla de **Coches** con columnas ordenables (por defecto por taller A–Z; sin valor al final), además de «Cerrados».
 - Coches registrados por taller y **ordenados por fecha de entrada**.
 - Avisos de **1 semana** y **1 mes** desde la entrada (como las columnas «AVISO TRAS SEMANA» y «AVISO TRAS UN MES»).
 - **Nunca** avisos ni recordatorios de citas (ni en la app ni programados).
