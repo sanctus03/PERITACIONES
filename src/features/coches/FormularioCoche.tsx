@@ -54,6 +54,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const guardarCoche = useAlmacen((s) => s.guardarCoche);
   const guardarTaller = useAlmacen((s) => s.guardarTaller);
   const cerrarCoche = useAlmacen((s) => s.cerrarCoche);
+  const cerrados = useAlmacen((s) => s.cerrados);
 
   // Campos.
   const [tallerId, setTallerId] = useState('');
@@ -134,6 +135,8 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       : 'No se reconoce una fecha; se cuenta desde la entrada.';
   // Matrícula repetida.
   const repetido = buscarMatriculaRepetida(coches, matricula, id);
+  // Misma matrícula en «Cerrados» (solo avisa, no bloquea nada).
+  const cerradoRepetido = !repetido ? buscarMatriculaRepetida(cerrados, matricula, null) : undefined;
   const tallerRepetido = repetido ? talleres.find((t) => t.id === repetido.tallerId) : undefined;
 
   // Guardar.
@@ -256,7 +259,13 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
           onChangeText={setMatricula}
           autoCapitalize="characters"
           autoCorrect={false}
-          ayuda={repetido ? `Ojo: ya está apuntada en ${tallerRepetido?.nombre ?? 'otro taller'} (${repetido.modelo}).` : undefined}
+          ayuda={
+            repetido
+              ? `Ojo: ya está apuntada en ${tallerRepetido?.nombre ?? 'otro taller'} (${repetido.modelo}).`
+              : cerradoRepetido
+                ? `Esta matrícula está en Cerrados${cerradoRepetido.fechaCierre ? ` (cerrado el ${cerradoRepetido.fechaCierre.split('-').reverse().join('-')})` : ''}.`
+                : undefined
+          }
           colorAyuda={colores.aviso}
         />
       </View>

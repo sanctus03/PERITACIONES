@@ -71,7 +71,7 @@ function BotonEspera({ marcado, onPress }: { marcado: boolean; onPress: () => vo
 
 // Botón del clip: cuenta de documentos y marcas R (rehúse) / P (peritación). Abre la ventana de documentos
 // del coche sin abrir el formulario. Solo existe donde se pueden adjuntar archivos (web).
-function BotonDocumentos({ coche, onPress }: { coche: Coche; onPress: () => void }) {
+export function BotonDocumentos({ coche, onPress }: { coche: Coche; onPress: () => void }) {
   const { colores } = useTema();
   if (!puedeAdjuntar()) return null;
   const docs = coche.documentos ?? [];

@@ -1,10 +1,11 @@
 // Pruebas del almacén de datos (con el AsyncStorage falso de jest.setup.js).
 import { migrarAlmacen, useAlmacen } from './almacen';
+import { crearAlmacenMemoria, fijarAlmacenBlobs, idsDocumentos } from './documentos';
 import type { Documento } from './tipos';
 
 // Cada prueba empieza con el almacén vacío.
 beforeEach(() => {
-  useAlmacen.setState({ talleres: [], coches: [] });
+  useAlmacen.setState({ talleres: [], coches: [], cerrados: [] });
 });
 
 // Datos mínimos de un coche.
@@ -254,7 +255,7 @@ describe('migración del almacén (versión 1 → 2)', () => {
     expect(migrarAlmacen(nuevo, 2).coches[0]).toMatchObject({ siniestros: ['1'], observaciones: 'Siniestro: 5' });
   });
   it('no se rompe con datos vacíos', () => {
-    expect(migrarAlmacen(undefined, 1)).toEqual({ talleres: [], coches: [] });
+    expect(migrarAlmacen(undefined, 1)).toEqual({ talleres: [], coches: [], cerrados: [] });
   });
 });
 
@@ -365,5 +366,139 @@ describe('documentos adjuntos', () => {
     useAlmacen.getState().importar({ talleres: [t], coches: [{ id: 'x', creado: '', ...base, tallerId: t.id, observaciones: 'nueva' }] }, 'añadir');
     expect(docs(id)).toEqual([documento]);
     expect(useAlmacen.getState().coches[0].observaciones).toBe('nueva');
+  });
+});
+
+describe('carpeta «Cerrados»', () => {
+  // Un taller y dos coches (datos inventados).
+  const crear = () => {
+    const t = useAlmacen.getState().guardarTaller({ nombre: 'Taller Prueba', telefono: '' });
+    const a = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '1111 AAA' });
+    const b = useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '2222 BBB' });
+    return { t, a, b };
+  };
+  const doc: Documento = { id: 'dc1', tipo: 'peritacion', nombre: 'peri.pdf', mime: 'application/pdf', tamano: 3, fecha: '2026-12-10T09:00:00.000Z' };
+  afterEach(() => {
+    fijarAlmacenBlobs(null);
+    jest.useRealTimers();
+  });
+
+  it('la migración a la versión 6 crea la lista vacía y conserva la que ya hay', () => {
+    const viejo = { talleres: [{ id: 't', nombre: 'A', telefono: '' }], coches: [] };
+    expect(migrarAlmacen(viejo, 5).cerrados).toEqual([]);
+    expect(migrarAlmacen({ ...viejo, cerrados: [{ id: 'x' }] }, 6).cerrados).toEqual([{ id: 'x' }]);
+    expect(migrarAlmacen({ ...viejo, cerrados: 'raro' }, 6).cerrados).toEqual([]);
+  });
+  it('cerrar pasa el coche a Cerrados con su fecha, y deshacer lo devuelve a la lista', () => {
+    const { a } = crear();
+    const cerrado = useAlmacen.getState().cerrarCoche(a)!;
+    expect(useAlmacen.getState().coches.map((c) => c.id)).not.toContain(a);
+    const guardado = useAlmacen.getState().cerrados[0];
+    expect(guardado).toMatchObject({ id: a, matricula: '1111AAA' });
+    expect(guardado.fechaCierre).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(cerrado.fechaCierre).toBeUndefined();
+    useAlmacen.getState().restaurarCoche(cerrado);
+    expect(useAlmacen.getState().cerrados).toHaveLength(0);
+    expect(useAlmacen.getState().coches.find((c) => c.id === a)?.fechaCierre).toBeUndefined();
+  });
+  it('el último cerrado va primero', () => {
+    const { a, b } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    useAlmacen.getState().cerrarCoche(b);
+    expect(useAlmacen.getState().cerrados.map((c) => c.id)).toEqual([b, a]);
+  });
+  it('reabrir lo devuelve a la lista sin fecha de cierre, y se puede deshacer', () => {
+    const { a, t } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    const reabierto = useAlmacen.getState().reabrirCoche(a)!;
+    expect(reabierto.fechaCierre).toBeDefined();
+    expect(useAlmacen.getState().cerrados).toHaveLength(0);
+    const vuelto = useAlmacen.getState().coches.find((c) => c.id === a)!;
+    expect(vuelto).toMatchObject({ tallerId: t, matricula: '1111AAA' });
+    expect(vuelto.fechaCierre).toBeUndefined();
+    useAlmacen.getState().restaurarCerrados([reabierto]);
+    expect(useAlmacen.getState().coches.some((c) => c.id === a)).toBe(false);
+    expect(useAlmacen.getState().cerrados.map((c) => c.id)).toEqual([a]);
+    expect(useAlmacen.getState().reabrirCoche('nada')).toBeUndefined();
+  });
+  it('borrarCerrado quita el coche y se deshace; vaciarCerrados igual', () => {
+    const { a, b } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    useAlmacen.getState().cerrarCoche(b);
+    const borrado = useAlmacen.getState().borrarCerrado(a)!;
+    expect(useAlmacen.getState().cerrados.map((c) => c.id)).toEqual([b]);
+    useAlmacen.getState().restaurarCerrados([borrado]);
+    expect(useAlmacen.getState().cerrados).toHaveLength(2);
+    const todos = useAlmacen.getState().vaciarCerrados();
+    expect(todos).toHaveLength(2);
+    expect(useAlmacen.getState().cerrados).toHaveLength(0);
+    useAlmacen.getState().restaurarCerrados(todos);
+    expect(useAlmacen.getState().cerrados).toHaveLength(2);
+    expect(useAlmacen.getState().borrarCerrado('nada')).toBeUndefined();
+  });
+  it('los documentos siguen en el coche cerrado y los ids cuentan para la limpieza', () => {
+    const { a, b } = crear();
+    useAlmacen.getState().anadirDocumento(a, doc);
+    useAlmacen.getState().cerrarCoche(a);
+    const { coches, cerrados } = useAlmacen.getState();
+    expect(cerrados[0].documentos).toEqual([doc]);
+    expect(idsDocumentos(coches).has('dc1')).toBe(false);
+    expect(idsDocumentos([...coches, ...cerrados]).has('dc1')).toBe(true);
+    expect(coches.map((c) => c.id)).toEqual([b]);
+  });
+  it('al borrar un cerrado su archivo se borra pasado un rato, y al deshacer no', async () => {
+    jest.useFakeTimers();
+    const memoria = crearAlmacenMemoria();
+    fijarAlmacenBlobs(memoria);
+    await memoria.guardar('dc1', new Blob(['x']));
+    await memoria.guardar('dc2', new Blob(['y']));
+    const { a, b } = crear();
+    useAlmacen.getState().anadirDocumento(a, doc);
+    useAlmacen.getState().anadirDocumento(b, { ...doc, id: 'dc2' });
+    useAlmacen.getState().cerrarCoche(a);
+    useAlmacen.getState().cerrarCoche(b);
+    useAlmacen.getState().borrarCerrado(a);
+    const borrado = useAlmacen.getState().borrarCerrado(b)!;
+    useAlmacen.getState().restaurarCerrados([borrado]);
+    await jest.advanceTimersByTimeAsync(31000);
+    expect(await memoria.leer('dc1')).toBeUndefined();
+    expect(await memoria.leer('dc2')).toBeDefined();
+  });
+  it('borrarTodo incluye y vacía Cerrados, y restaurarDatos los repone; borrarCoches los deja', () => {
+    const { a } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    useAlmacen.getState().borrarCoches();
+    expect(useAlmacen.getState().cerrados).toHaveLength(1);
+    const foto = useAlmacen.getState().borrarTodo();
+    expect(foto.cerrados).toHaveLength(1);
+    expect(useAlmacen.getState().cerrados).toHaveLength(0);
+    useAlmacen.getState().restaurarDatos(foto);
+    expect(useAlmacen.getState().cerrados).toHaveLength(1);
+  });
+  it('reemplazarTodo toma los cerrados de la copia (o ninguno si no trae)', () => {
+    const { a } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    const { talleres, coches, cerrados } = useAlmacen.getState();
+    useAlmacen.getState().reemplazarTodo({ talleres, coches });
+    expect(useAlmacen.getState().cerrados).toHaveLength(0);
+    useAlmacen.getState().reemplazarTodo({ talleres, coches, cerrados });
+    expect(useAlmacen.getState().cerrados).toHaveLength(1);
+  });
+  it('importar «añadir» no se bloquea por la matrícula de un coche cerrado', () => {
+    const { a, t } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    const r = useAlmacen.getState().importar(
+      { talleres: [{ id: 'z', nombre: 'Taller Prueba', telefono: '' }], coches: [{ id: 'n', creado: '', ...base, tallerId: 'z', matricula: '1111-AAA' }] },
+      'añadir',
+    );
+    expect(r).toMatchObject({ cochesAnadidos: 1, cochesOmitidos: 0 });
+    expect(useAlmacen.getState().coches.some((c) => c.matricula === '1111AAA' && c.tallerId === t)).toBe(true);
+    expect(useAlmacen.getState().cerrados).toHaveLength(1);
+  });
+  it('importar «sustituir» conserva Cerrados si el archivo no trae los suyos', () => {
+    const { a } = crear();
+    useAlmacen.getState().cerrarCoche(a);
+    useAlmacen.getState().importar({ talleres: [], coches: [] }, 'sustituir');
+    expect(useAlmacen.getState().cerrados).toHaveLength(1);
   });
 });

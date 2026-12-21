@@ -34,6 +34,7 @@ import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Propiedades.
 interface Props {
   cocheId: string | null; // Coche al que se adjunta (null = coche aún sin guardar).
+  soloLectura?: boolean; // true = coche cerrado: se pueden abrir y descargar, pero no adjuntar ni quitar.
 }
 
 // Fecha ISO → «dd-mm-aaaa».
@@ -42,9 +43,9 @@ function fechaDocumento(iso: string): string {
 }
 
 // Sección de documentos.
-export function SeccionDocumentos({ cocheId }: Props) {
+export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
   const { colores } = useTema();
-  const coche = useAlmacen((s) => s.coches.find((c) => c.id === cocheId));
+  const coche = useAlmacen((s) => s.coches.find((c) => c.id === cocheId) ?? s.cerrados.find((c) => c.id === cocheId));
   const anadirDocumento = useAlmacen((s) => s.anadirDocumento);
   const borrarDocumento = useAlmacen((s) => s.borrarDocumento);
   const restaurarDocumento = useAlmacen((s) => s.restaurarDocumento);
@@ -133,7 +134,7 @@ export function SeccionDocumentos({ cocheId }: Props) {
         <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Guarda el coche para adjuntar documentos.</Text>
       ) : (
         <>
-          {varios ? (
+          {varios && !soloLectura ? (
             <View style={estilos.chips}>
               <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Siniestro:</Text>
               {siniestros.map((s) => (
@@ -141,11 +142,15 @@ export function SeccionDocumentos({ cocheId }: Props) {
               ))}
             </View>
           ) : null}
-          <View style={estilos.chips}>
-            <Boton pequeno icono="add" texto="Rehúse de daños" onPress={() => adjuntar('rehuse')} />
-            <Boton pequeno icono="add" texto="Peritación" onPress={() => adjuntar('peritacion')} />
-            <Boton pequeno icono="add" texto="Otro" onPress={() => adjuntar('otro')} />
-          </View>
+          {soloLectura ? (
+            <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Coche cerrado: reábrelo para adjuntar o quitar documentos.</Text>
+          ) : (
+            <View style={estilos.chips}>
+              <Boton pequeno icono="add" texto="Rehúse de daños" onPress={() => adjuntar('rehuse')} />
+              <Boton pequeno icono="add" texto="Peritación" onPress={() => adjuntar('peritacion')} />
+              <Boton pequeno icono="add" texto="Otro" onPress={() => adjuntar('otro')} />
+            </View>
+          )}
           {documentos.map((d) => (
             <View key={d.id} style={[estilos.fila, { borderColor: colores.separador }]}>
               <View style={[estilos.insignia, { backgroundColor: d.tipo === 'otro' ? colores.relleno : colores.primario }]}>
@@ -166,7 +171,7 @@ export function SeccionDocumentos({ cocheId }: Props) {
                 </Text>
               </View>
               <Boton pequeno soloIcono icono="download-outline" etiqueta={`Descargar ${d.nombre}`} texto="Descargar" onPress={() => usar(descargarDocumento, d)} />
-              <Boton pequeno soloIcono icono="trash-outline" etiqueta={`Quitar ${d.nombre}`} texto="Quitar" onPress={() => quitar(d)} />
+              {soloLectura ? null : <Boton pequeno soloIcono icono="trash-outline" etiqueta={`Quitar ${d.nombre}`} texto="Quitar" onPress={() => quitar(d)} />}
             </View>
           ))}
           {quitado ? (

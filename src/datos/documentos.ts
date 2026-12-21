@@ -208,28 +208,34 @@ export async function reunirArchivos(coches: Coche[]): Promise<ArchivosParaCopia
 export async function aplicarArchivosCopia(datos: Datos, archivos: Record<string, string>): Promise<{ datos: Datos; perdidos: number }> {
   const almacen = almacenBlobs();
   let perdidos = 0;
-  const coches: Coche[] = [];
-  for (const coche of datos.coches) {
-    const conservados: Documento[] = [];
-    for (const d of coche.documentos ?? []) {
-      let disponible = false;
-      try {
-        if (almacen && typeof archivos[d.id] === 'string') {
-          await almacen.guardar(d.id, base64ABlob(archivos[d.id], d.mime));
-          disponible = true;
-        } else if (almacen) {
-          disponible = (await almacen.leer(d.id)) !== undefined;
+  // Los coches de la lista y los de «Cerrados» se tratan igual.
+  const aplicar = async (lista: Coche[]): Promise<Coche[]> => {
+    const resultado: Coche[] = [];
+    for (const coche of lista) {
+      const conservados: Documento[] = [];
+      for (const d of coche.documentos ?? []) {
+        let disponible = false;
+        try {
+          if (almacen && typeof archivos[d.id] === 'string') {
+            await almacen.guardar(d.id, base64ABlob(archivos[d.id], d.mime));
+            disponible = true;
+          } else if (almacen) {
+            disponible = (await almacen.leer(d.id)) !== undefined;
+          }
+        } catch {
+          disponible = false;
         }
-      } catch {
-        disponible = false;
+        if (disponible) conservados.push(d);
+        else perdidos++;
       }
-      if (disponible) conservados.push(d);
-      else perdidos++;
+      const { documentos: _quitado, ...resto } = coche;
+      resultado.push(conservados.length ? { ...resto, documentos: conservados } : resto);
     }
-    const { documentos: _quitado, ...resto } = coche;
-    coches.push(conservados.length ? { ...resto, documentos: conservados } : resto);
-  }
-  return { datos: { ...datos, coches }, perdidos };
+    return resultado;
+  };
+  const coches = await aplicar(datos.coches);
+  const cerrados = datos.cerrados ? await aplicar(datos.cerrados) : undefined;
+  return { datos: { ...datos, coches, ...(cerrados ? { cerrados } : null) }, perdidos };
 }
 
 // ---------------------------------------------------------------------------

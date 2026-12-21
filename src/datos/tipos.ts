@@ -44,6 +44,7 @@ export interface Coche {
   observaciones: string; // Notas libres.
   creado: string; // Momento en que se apuntó (ISO), para saber el orden real de alta.
   documentos?: Documento[]; // Documentos adjuntos (rehúse, peritación...). Ausente = ninguno.
+  fechaCierre?: string; // Solo en los coches de «Cerrados»: día en que se cerró (AAAA-MM-DD).
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 
@@ -51,6 +52,7 @@ export interface Coche {
 export interface Datos {
   talleres: Taller[]; // Lista de talleres.
   coches: Coche[]; // Lista de coches.
+  cerrados?: Coche[]; // Coches cerrados (la carpeta «Cerrados»). Ausente = ninguno.
 }
 
 // Días libres posibles de un taxi, en el orden de la semana.

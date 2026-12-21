@@ -15,7 +15,7 @@ import type { ComponentProps } from 'react';
 // Datos.
 import { useAlmacen } from '@/datos/almacen';
 import { calcularTotales, fechaIso, hoy, idsExcedencia } from '@/datos/calculos';
-import { crearCopia, crearCsv, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
+import { crearCopia, crearCsv, crearCsvCerrados, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
 import { aplicarArchivosCopia, reunirArchivos } from '@/datos/documentos';
 import type { Datos } from '@/datos/tipos';
 // Archivos (nativo o web).
@@ -84,6 +84,9 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   // Datos y acción de sustituir.
   const talleres = useAlmacen((s) => s.talleres);
   const coches = useAlmacen((s) => s.coches);
+  const cerrados = useAlmacen((s) => s.cerrados);
+  const vaciarCerrados = useAlmacen((s) => s.vaciarCerrados);
+  const restaurarCerrados = useAlmacen((s) => s.restaurarCerrados);
   const reemplazarTodo = useAlmacen((s) => s.reemplazarTodo);
   const borrarTodo = useAlmacen((s) => s.borrarTodo);
   const borrarCoches = useAlmacen((s) => s.borrarCoches);
@@ -99,7 +102,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   // ¿Se ha pulsado "Sustituir datos" una vez?
   const [confirmar, setConfirmar] = useState(false);
   // Borrado pendiente de segunda pulsación: 'todo', 'coches' o ninguno.
-  const [borrando, setBorrando] = useState<'todo' | 'coches' | null>(null);
+  const [borrando, setBorrando] = useState<'todo' | 'coches' | 'cerrados' | null>(null);
   // ¿Está abierta la ventana de importar?
   const [importando, setImportando] = useState(false);
   // ¿Se importa solo una lista de talleres?
@@ -119,7 +122,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     pestana === 'talleres'
       ? `${talleres.length} ${talleres.length === 1 ? 'taller' : 'talleres'} · ${enExcedencia.size} en excedencia`
       : pestana === 'coches'
-        ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre`
+        ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre · ${cerrados.length} en Cerrados`
         : 'Guarda todos tus talleres, coches y documentos en un archivo';
 
   // Al abrir, limpiamos todo.
@@ -146,8 +149,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     try {
       // Guardamos el archivo.
       // Contenido de los documentos (solo si caben en 50 MB).
-      const docs = await reunirArchivos(coches);
-      const resultado = await guardarArchivo(nombreCopia(fechaIso(hoy())), crearCopia({ talleres, coches }, new Date(), docs.archivos));
+      const docs = await reunirArchivos([...coches, ...cerrados]);
+      const resultado = await guardarArchivo(nombreCopia(fechaIso(hoy())), crearCopia({ talleres, coches, cerrados }, new Date(), docs.archivos));
       // Si no se canceló, lo decimos (y avisamos si los documentos no caben).
       if (resultado === 'cancelado') avisar('');
       else if (docs.omitidosPorTamano) avisar(`Copia guardada SIN el contenido de los ${docs.total} documentos (pasan de 50 MB). Solo van sus datos; guarda los archivos aparte con «Descargar» en cada coche.`, true);
@@ -174,7 +177,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
       // La confirmación vive en la pestaña de copia.
       elegirPestana('copia');
       avisar(
-        `La copia tiene ${datos.talleres.length} talleres y ${datos.coches.length} coches. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches).`,
+        `La copia tiene ${datos.talleres.length} talleres, ${datos.coches.length} coches y ${datos.cerrados?.length ?? 0} cerrados. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches, ${cerrados.length} cerrados).`,
       );
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo leer la copia.', true);
@@ -197,14 +200,18 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   };
 
   // Borra todo o solo los coches (dos pulsaciones; luego se puede deshacer desde el aviso).
-  const borrar = (que: 'todo' | 'coches') => {
+  const borrar = (que: 'todo' | 'coches' | 'cerrados') => {
+    // Nada que vaciar.
+    if (que === 'cerrados' && cerrados.length === 0) return avisar('No hay coches cerrados.');
     // Primera pulsación: avisamos de lo que se borrará y pedimos confirmar.
     if (borrando !== que) {
       setBorrando(que);
       avisar(
         que === 'todo'
-          ? `Se borrarán ${talleres.length} talleres y ${coches.length} coches de este dispositivo. Pulsa otra vez para borrar.`
-          : `Se borrarán ${coches.length} coches (los talleres y sus teléfonos se quedan). Pulsa otra vez para borrar.`,
+          ? `Se borrarán ${talleres.length} talleres, ${coches.length} coches y ${cerrados.length} cerrados de este dispositivo. Pulsa otra vez para borrar.`
+          : que === 'cerrados'
+            ? `Se borrarán definitivamente los ${cerrados.length} coches de Cerrados (con sus documentos). Pulsa otra vez para borrar.`
+            : `Se borrarán ${coches.length} coches (los talleres y sus teléfonos se quedan). Pulsa otra vez para borrar.`,
       );
       return;
     }
@@ -214,9 +221,12 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     setConfirmar(false);
     if (que === 'todo') {
       const foto = borrarTodo();
-      onBorrado(`Borrados ${foto.talleres.length} talleres y ${foto.coches.length} coches`, () => restaurarDatos(foto));
+      onBorrado(`Borrados ${foto.talleres.length} talleres y ${foto.coches.length + (foto.cerrados?.length ?? 0)} coches`, () => restaurarDatos(foto));
+    } else if (que === 'cerrados') {
+      const borrados = vaciarCerrados();
+      onBorrado(`Borrados ${borrados.length} coches cerrados`, () => restaurarCerrados(borrados));
     } else {
-      const antes: Datos = { talleres, coches };
+      const antes: Datos = { talleres, coches, cerrados };
       const borrados = borrarCoches();
       onBorrado(`Borrados ${borrados.length} coches`, () => restaurarDatos(antes));
     }
@@ -228,6 +238,16 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
     try {
       // Guardamos el CSV.
       const resultado = await guardarArchivo(`coches-para-cerrar-${fechaIso(hoy())}.csv`, crearCsv({ talleres, coches }), 'text/csv');
+      avisar(resultado === 'cancelado' ? '' : 'Archivo guardado');
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'No se pudo exportar.', true);
+    }
+  };
+
+  // Exporta los coches cerrados a CSV (con la fecha de cierre).
+  const exportarCerrados = async () => {
+    try {
+      const resultado = await guardarArchivo(`coches-cerrados-${fechaIso(hoy())}.csv`, crearCsvCerrados({ talleres, coches, cerrados }), 'text/csv');
       avisar(resultado === 'cancelado' ? '' : 'Archivo guardado');
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo exportar.', true);
@@ -291,10 +311,12 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
               <TarjetaAccion titulo="Importar Excel, ODS, CSV o PDF" descripcion="Tu hoja, listado de encargos o carátulas" icono="download-outline" color={colores.primario} fondoIcono={colores.relleno} onPress={() => { setSoloTalleres(false); setImportando(true); }} />
             ) : null}
             <TarjetaAccion titulo="Exportar a Excel (CSV)" descripcion="Todos los coches en una hoja de cálculo" icono="share-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={exportar} />
+            <TarjetaAccion titulo="Exportar cerrados (CSV)" descripcion={`Los ${cerrados.length} coches de Cerrados, con su fecha de cierre`} icono="archive-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={exportarCerrados} />
           </View>
           <Text style={[estilos.zona, { color: colores.grave }]}>Zona de peligro</Text>
           <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
           <TarjetaAccion peligro titulo={borrando === 'coches' ? 'Pulsa otra vez para borrar los coches' : 'Borrar solo los coches'} descripcion="Los talleres y sus teléfonos se quedan" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('coches')} />
+          <TarjetaAccion peligro titulo={borrando === 'cerrados' ? 'Pulsa otra vez para vaciar Cerrados' : 'Vaciar cerrados'} descripcion="Borra para siempre los coches de la carpeta Cerrados" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('cerrados')} />
         </>
       ) : null}
 
@@ -308,7 +330,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
           </View>
           <Text style={[estilos.zona, { color: colores.grave }]}>Zona de peligro</Text>
           <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes, puedes guardar una copia de seguridad</Text>
-          <TarjetaAccion peligro titulo={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} descripcion="Talleres, coches y documentos de este dispositivo" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('todo')} />
+          <TarjetaAccion peligro titulo={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} descripcion="Talleres, coches, cerrados y documentos de este dispositivo" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('todo')} />
         </>
       ) : null}
       <VentanaImportar visible={importando} soloTalleres={soloTalleres} onCerrar={() => setImportando(false)} />

@@ -2,7 +2,7 @@
 // PANTALLA ÚNICA: PERITAR (coches para cerrar)
 // -----------------------------------------------------------------------------
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
-// selector de vista Por taller / Por fecha) y debajo la lista, que es lo único
+// selector de vista Por taller / Por fecha / Cerrados) y debajo la lista, que es lo único
 // que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
@@ -31,6 +31,7 @@ import { VentanaDatos } from '@/features/copia/VentanaDatos';
 import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
 import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
 import { VistaPorFecha, VistaPorTaller } from '@/features/lista/Vistas';
+import { VistaCerrados } from '@/features/lista/VistaCerrados';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
 // Clave donde se guardan las preferencias.
@@ -39,7 +40,7 @@ const CLAVE_PREFERENCIAS = 'coches-para-cerrar-preferencias';
 const MS_DESHACER = 8000;
 
 // Vistas posibles.
-type Vista = 'taller' | 'fecha';
+type Vista = 'taller' | 'fecha' | 'cerrados';
 
 // Aviso con "Deshacer".
 interface Deshacer {
@@ -102,7 +103,11 @@ export default function Pantalla() {
   const cargados = useDatosCargados();
   const talleres = useAlmacen((s) => s.talleres);
   const coches = useAlmacen((s) => s.coches);
+  const cerrados = useAlmacen((s) => s.cerrados);
   const restaurarCoche = useAlmacen((s) => s.restaurarCoche);
+  const reabrirCoche = useAlmacen((s) => s.reabrirCoche);
+  const borrarCerrado = useAlmacen((s) => s.borrarCerrado);
+  const restaurarCerrados = useAlmacen((s) => s.restaurarCerrados);
   const restaurarTaller = useAlmacen((s) => s.restaurarTaller);
   const alternarPendienteTaller = useAlmacen((s) => s.alternarPendienteTaller);
   const guardarObservaciones = useAlmacen((s) => s.guardarObservaciones);
@@ -133,7 +138,7 @@ export default function Pantalla() {
   // Al abrir la app (con los datos ya leídos) se borran los archivos de documentos que ya no usa ningún coche.
   useEffect(() => {
     if (!cargados) return;
-    limpiarHuerfanos(idsDocumentos(useAlmacen.getState().coches)).catch(() => {});
+    limpiarHuerfanos(idsDocumentos([...useAlmacen.getState().coches, ...useAlmacen.getState().cerrados])).catch(() => {});
   }, [cargados]);
 
   // Leemos las preferencias guardadas (si falla, se queda lo de por defecto).
@@ -223,7 +228,17 @@ export default function Pantalla() {
 
   // Tras cerrar un coche.
   const alCerrarCoche = (coche: Coche) =>
-    setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado`.trim(), accion: () => restaurarCoche(coche) });
+    setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado (está en Cerrados)`.trim(), accion: () => restaurarCoche(coche) });
+  // Saca un coche de «Cerrados» y lo vuelve a poner en la lista (se deshace con «Deshacer»).
+  const alReabrir = (coche: Coche) => {
+    const cerrado = reabrirCoche(coche.id);
+    if (cerrado) setDeshacer({ texto: `${`${cerrado.modelo} ${cerrado.matricula}`.trim()} reabierto`, accion: () => restaurarCerrados([cerrado]) });
+  };
+  // Borra definitivamente un coche cerrado (se deshace con «Deshacer»).
+  const alBorrarCerrado = (coche: Coche) => {
+    const borrado = borrarCerrado(coche.id);
+    if (borrado) setDeshacer({ texto: `${`${borrado.modelo} ${borrado.matricula}`.trim()} borrado definitivamente`, accion: () => restaurarCerrados([borrado]), ms: 12000 });
+  };
   // Marca o desmarca un coche como «conf. cierre» desde la lista (se deshace tocando el botón otra vez o con «Deshacer»).
   const alternarMarca = (id: string) => {
     const nueva = alternarPendienteTaller(id);
@@ -345,7 +360,7 @@ export default function Pantalla() {
             <Ficha valor={totales.talleres} texto="Talleres" etiqueta={`${totales.talleres} talleres con coches`} />
           </View>
           {/* Filtro activo y coches sin fecha (solo si hay algo que decir). */}
-          {filtro || totales.sinFecha > 0 ? (
+          {vista !== 'cerrados' && (filtro || totales.sinFecha > 0) ? (
             <View style={estilos.avisos}>
               {filtro ? (
                 <Pressable
@@ -390,19 +405,20 @@ export default function Pantalla() {
           {/* Selector de vista. */}
           <View style={estilos.selector}>
             <View style={[estilos.segmentos, { backgroundColor: colores.relleno }]}>
-              {(['taller', 'fecha'] as const).map((opcion) => (
+              {(['taller', 'fecha', 'cerrados'] as const).map((opcion) => (
                 <Pressable
                   key={opcion}
                   accessibilityRole="button"
                   accessibilityState={{ selected: vista === opcion }}
                   onPress={() => {
                     setVista(opcion);
-                    guardarPreferencias(opcion, ocultarVacios);
+                    // «Cerrados» es una consulta puntual: al abrir la app se vuelve a la última vista de la lista.
+                    if (opcion !== 'cerrados') guardarPreferencias(opcion, ocultarVacios);
                   }}
                   style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
                 >
                   <Text style={{ color: vista === opcion ? colores.primario : colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
-                    {opcion === 'taller' ? 'Por taller' : 'Por fecha'}
+                    {opcion === 'taller' ? 'Por taller' : opcion === 'fecha' ? 'Por fecha' : `Cerrados (${cerrados.length})`}
                   </Text>
                 </Pressable>
               ))}
@@ -424,7 +440,9 @@ export default function Pantalla() {
       {/* Lista (esto es lo único que se desplaza). */}
       <ScrollView contentContainerStyle={[estilos.contenido, { paddingBottom: 120 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={estilos.columna}>
-          {talleres.length === 0 ? (
+          {vista === 'cerrados' ? (
+            <VistaCerrados talleres={talleres} cerrados={cerrados} busqueda={busqueda} onReabrir={alReabrir} onBorrar={alBorrarCerrado} onAbrirDocumentos={setIdDocumentos} />
+          ) : talleres.length === 0 ? (
             <View style={estilos.vacioCaja}>
               <Ionicons name="car-outline" size={48} color={colores.textoSecundario} />
               <Text style={[estilos.vacio, { color: colores.texto, fontWeight: '700', fontSize: 18 }]}>Empieza apuntando un coche</Text>
@@ -532,7 +550,7 @@ const estilos = StyleSheet.create({
   borrar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   selector: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
   segmentos: { flexDirection: 'row', borderRadius: RADIO.s, padding: 3 },
-  segmento: { minHeight: 38, paddingHorizontal: ESPACIO.l, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  segmento: { minHeight: 38, paddingHorizontal: ESPACIO.m, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   vacioCaja: { alignItems: 'center', gap: ESPACIO.m, paddingVertical: ESPACIO.xl * 2, paddingHorizontal: ESPACIO.l },
   vacio: { textAlign: 'center', fontSize: 15, lineHeight: 22 },
   flotante: {
