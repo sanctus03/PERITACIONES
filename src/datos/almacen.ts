@@ -23,7 +23,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 // Utilidades.
-import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
+import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, fechaIso, hoy, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
 // Tipos.
 import type { Coche, Datos, Documento, Taller } from './tipos';
 // Archivos de los documentos adjuntos (IndexedDB).
@@ -45,7 +45,9 @@ export interface ResultadoImportacion {
 }
 
 // Todo lo que ofrece el almacén.
-interface Almacen extends Datos {
+interface Almacen extends Omit<Datos, 'cerrados'> {
+  // Coches cerrados (carpeta «Cerrados»), por si hay que recuperarlos.
+  cerrados: Coche[];
   // Crea o cambia un taller. Devuelve su id. Lanza un error si ya hay otro con el mismo nombre.
   guardarTaller: (datos: Omit<Taller, 'id'>, id?: string) => string;
   // Borra un taller sin coches. Lanza un error si aún tiene coches.
@@ -64,10 +66,18 @@ interface Almacen extends Datos {
   borrarDocumento: (cocheId: string, documentoId: string) => Documento | undefined;
   // Vuelve a poner un documento quitado (deshacer).
   restaurarDocumento: (cocheId: string, documento: Documento) => void;
-  // Cierra (quita de la lista) un coche. Devuelve el coche para poder deshacer.
+  // Cierra un coche: sale de la lista y pasa a «Cerrados» con su fecha de cierre. Devuelve el coche (tal como estaba) para poder deshacer.
   cerrarCoche: (id: string) => Coche | undefined;
-  // Vuelve a poner un coche cerrado (deshacer).
+  // Vuelve a poner un coche en la lista (deshacer de cerrar, o de borrar un taller con coches). Lo saca de «Cerrados» si estaba allí.
   restaurarCoche: (coche: Coche) => void;
+  // Saca un coche de «Cerrados» y lo vuelve a poner en la lista. Devuelve el coche cerrado (con su fecha) para poder deshacer.
+  reabrirCoche: (id: string) => Coche | undefined;
+  // Borra definitivamente un coche cerrado (sus archivos se borran pasado un rato). Devuelve el coche para poder deshacer.
+  borrarCerrado: (id: string) => Coche | undefined;
+  // Vacía «Cerrados». Devuelve los coches borrados para poder deshacer.
+  vaciarCerrados: () => Coche[];
+  // Vuelve a poner coches en «Cerrados» (deshacer de borrarCerrado, vaciarCerrados y reabrirCoche).
+  restaurarCerrados: (coches: Coche[]) => void;
   // Borra el taller y todos sus coches. Devuelve ambos para poder deshacer.
   borrarTallerConCoches: (id: string) => { taller: Taller; coches: Coche[] };
   // Borra todos los talleres y coches. Devuelve lo que había (foto) para poder deshacer.
@@ -86,6 +96,34 @@ interface Almacen extends Datos {
 const MS_BORRAR_ARCHIVO = 30000;
 // Borrados de archivo pendientes: id del documento → temporizador.
 const borradosPendientes = new Map<string, ReturnType<typeof setTimeout>>();
+
+// Programa el borrado del archivo de un documento (pasado un rato, y solo si ningún coche, abierto o cerrado, lo usa).
+function programarBorradoArchivo(documentoId: string, enUso: () => Set<string>) {
+  const anterior = borradosPendientes.get(documentoId);
+  if (anterior) clearTimeout(anterior);
+  const temporizador = setTimeout(() => {
+    borradosPendientes.delete(documentoId);
+    if (enUso().has(documentoId)) return;
+    almacenBlobs()?.borrar(documentoId).catch(() => {});
+  }, MS_BORRAR_ARCHIVO);
+  // En pruebas (Node) que el temporizador no impida terminar.
+  (temporizador as { unref?: () => void }).unref?.();
+  borradosPendientes.set(documentoId, temporizador);
+}
+
+// Cancela los borrados de archivo pendientes de los documentos de estos coches (al deshacer).
+function cancelarBorradosArchivo(coches: Coche[]) {
+  for (const id of idsDocumentos(coches)) {
+    const t = borradosPendientes.get(id);
+    if (t) clearTimeout(t);
+    borradosPendientes.delete(id);
+  }
+}
+
+// Día de hoy como AAAA-MM-DD (hora local).
+function hoyIso(): string {
+  return fechaIso(hoy());
+}
 
 // Pone o quita la lista de documentos de un coche (sin dejar «documentos: []»).
 function conDocumentos(coche: Coche, lista: Documento[]): Coche {
@@ -117,6 +155,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
 }
 
 // Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 5 → 6: aparece la lista «cerrados» (carpeta de coches cerrados). Empieza vacía y no cambia nada más.
 // Versión 4 → 5: aparece la marca opcional «excedencia» del taller. Ningún taller anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 3 → 4: aparece la lista opcional «documentos». Ningún coche anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 2 → 3: aparece la marca «pendienteTaller» (espera confirmación del taller). Ningún coche
@@ -142,8 +181,10 @@ export function migrarAlmacen(guardado: unknown, version: number): Datos {
     const extraido = extraerSiniestrosDeObservaciones(typeof coche.observaciones === 'string' ? coche.observaciones : '');
     return { ...coche, siniestros: extraido.siniestros, observaciones: extraido.observaciones, pendienteTaller };
   });
+  // Cerrados (versión 6): solo se conservan si ya venían guardados; antes empiezan vacíos.
+  const cerrados = version >= 6 && Array.isArray(estado.cerrados) ? estado.cerrados : [];
   // Datos migrados.
-  return { talleres, coches };
+  return { talleres, coches, cerrados };
 }
 
 // Crea el almacén (exportado para las pruebas, que crean uno limpio cada vez).
@@ -153,6 +194,7 @@ export const useAlmacen = create<Almacen>()(
       // Sin datos al empezar.
       talleres: [],
       coches: [],
+      cerrados: [],
 
       guardarTaller: (datos, id) => {
         // Datos limpios.
@@ -201,21 +243,21 @@ export const useAlmacen = create<Almacen>()(
 
       borrarTodo: () => {
         // Foto de lo que había.
-        const foto: Datos = { talleres: get().talleres, coches: get().coches };
-        // Vaciamos.
-        set({ talleres: [], coches: [] });
+        const foto: Datos = { talleres: get().talleres, coches: get().coches, cerrados: get().cerrados };
+        // Vaciamos (también «Cerrados»).
+        set({ talleres: [], coches: [], cerrados: [] });
         return foto;
       },
 
       borrarCoches: () => {
         // Coches que había.
         const borrados = get().coches;
-        // Quitamos solo los coches (talleres y teléfonos se quedan).
+        // Quitamos solo los coches de la lista (talleres, teléfonos y «Cerrados» se quedan).
         set({ coches: [] });
         return borrados;
       },
 
-      restaurarDatos: (datos) => set({ talleres: datos.talleres, coches: datos.coches }),
+      restaurarDatos: (datos) => set({ talleres: datos.talleres, coches: datos.coches, cerrados: datos.cerrados ?? [] }),
 
       restaurarTaller: (taller) => set((estado) => ({ talleres: [...estado.talleres.filter((t) => t.id !== taller.id), taller] })),
 
@@ -273,15 +315,7 @@ export const useAlmacen = create<Almacen>()(
         if (!coche || !documento) return undefined;
         set((estado) => ({ coches: estado.coches.map((c) => (c.id === cocheId ? conDocumentos(c, (c.documentos ?? []).filter((d) => d.id !== documentoId)) : c)) }));
         // El archivo se borra pasado un rato, para poder deshacer. Si se cierra la app antes, lo recoge la limpieza del arranque.
-        const temporizador = setTimeout(() => {
-          borradosPendientes.delete(documentoId);
-          // Solo si ningún coche lo vuelve a usar.
-          if (idsDocumentos(get().coches).has(documentoId)) return;
-          almacenBlobs()?.borrar(documentoId).catch(() => {});
-        }, MS_BORRAR_ARCHIVO);
-        // En pruebas (Node) que el temporizador no impida terminar.
-        (temporizador as { unref?: () => void }).unref?.();
-        borradosPendientes.set(documentoId, temporizador);
+        programarBorradoArchivo(documentoId, () => idsDocumentos([...get().coches, ...get().cerrados]));
         return documento;
       },
 
@@ -296,20 +330,60 @@ export const useAlmacen = create<Almacen>()(
       cerrarCoche: (id) => {
         // El coche.
         const coche = get().coches.find((c) => c.id === id);
-        // Lo quitamos.
-        if (coche) set((estado) => ({ coches: estado.coches.filter((c) => c.id !== id) }));
-        // Lo devolvemos para poder deshacer.
+        // Lo quitamos de la lista y lo guardamos en «Cerrados» con su fecha de cierre (el último cerrado, el primero).
+        if (coche) set((estado) => ({ coches: estado.coches.filter((c) => c.id !== id), cerrados: [{ ...coche, fechaCierre: hoyIso() }, ...estado.cerrados.filter((c) => c.id !== id)] }));
+        // Lo devolvemos (tal como estaba) para poder deshacer.
         return coche;
       },
 
-      restaurarCoche: (coche) => set((estado) => ({ coches: [...estado.coches.filter((c) => c.id !== coche.id), coche] })),
+      restaurarCoche: (coche) => {
+        // Sin la fecha de cierre (si venía de «Cerrados»).
+        const { fechaCierre: _cierre, ...abierto } = coche;
+        set((estado) => ({ coches: [...estado.coches.filter((c) => c.id !== coche.id), abierto], cerrados: estado.cerrados.filter((c) => c.id !== coche.id) }));
+      },
 
-      reemplazarTodo: (datos) => set({ talleres: datos.talleres, coches: datos.coches }),
+      reabrirCoche: (id) => {
+        const cerrado = get().cerrados.find((c) => c.id === id);
+        if (!cerrado) return undefined;
+        get().restaurarCoche(cerrado);
+        return cerrado;
+      },
+
+      borrarCerrado: (id) => {
+        const cerrado = get().cerrados.find((c) => c.id === id);
+        if (!cerrado) return undefined;
+        set((estado) => ({ cerrados: estado.cerrados.filter((c) => c.id !== id) }));
+        // Sus archivos se borran pasado un rato (para poder deshacer), si nadie más los usa.
+        for (const documentoId of idsDocumentos([cerrado])) programarBorradoArchivo(documentoId, () => idsDocumentos([...get().coches, ...get().cerrados]));
+        return cerrado;
+      },
+
+      vaciarCerrados: () => {
+        const borrados = get().cerrados;
+        if (borrados.length === 0) return [];
+        set({ cerrados: [] });
+        for (const documentoId of idsDocumentos(borrados)) programarBorradoArchivo(documentoId, () => idsDocumentos([...get().coches, ...get().cerrados]));
+        return borrados;
+      },
+
+      restaurarCerrados: (lista) => {
+        // Se cancela el borrado de sus archivos.
+        cancelarBorradosArchivo(lista);
+        const ids = new Set(lista.map((c) => c.id));
+        // Cada coche, a «Cerrados» (y fuera de la lista, por si venía de reabrirlo), sin repetir.
+        set((estado) => ({
+          coches: estado.coches.filter((c) => !ids.has(c.id)),
+          cerrados: [...lista, ...estado.cerrados.filter((c) => !ids.has(c.id))],
+        }));
+      },
+
+      reemplazarTodo: (datos) => set({ talleres: datos.talleres, coches: datos.coches, cerrados: datos.cerrados ?? [] }),
 
       importar: (datos, modo) => {
         // Sustituir: todo lo importado pasa a ser lo único que hay.
         if (modo === 'sustituir') {
-          set({ talleres: datos.talleres, coches: datos.coches });
+          // «Cerrados» solo se sustituye si el archivo trae los suyos (una hoja de cálculo no los tiene: se conservan).
+          set({ talleres: datos.talleres, coches: datos.coches, ...(datos.cerrados ? { cerrados: datos.cerrados } : null) });
           return { talleresNuevos: datos.talleres.length, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: datos.coches.length, cochesOmitidos: 0 };
         }
         // Añadir: partimos de los datos actuales.
@@ -435,12 +509,12 @@ export const useAlmacen = create<Almacen>()(
       name: NOMBRE_ALMACEN,
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
-      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos», 5 = con «excedencia» del taller (ver migrarAlmacen).
-      version: 5,
+      // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos», 5 = con «excedencia» del taller, 6 = con la lista «cerrados» (ver migrarAlmacen).
+      version: 6,
       // Al abrir datos guardados con una versión anterior, se migran.
       migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.
-      partialize: (estado) => ({ talleres: estado.talleres, coches: estado.coches }),
+      partialize: (estado) => ({ talleres: estado.talleres, coches: estado.coches, cerrados: estado.cerrados }),
     },
   ),
 );

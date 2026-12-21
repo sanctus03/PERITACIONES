@@ -1,5 +1,5 @@
 // Pruebas de la copia de seguridad y el CSV.
-import { crearCopia, crearCsv, crearCsvTalleres, leerCopia, leerCopiaCompleta } from './copia';
+import { crearCopia, crearCsv, crearCsvCerrados, crearCsvTalleres, leerCopia, leerCopiaCompleta } from './copia';
 import { aplicarArchivosCopia, crearAlmacenMemoria, fijarAlmacenBlobs, reunirArchivos } from './documentos';
 import type { Datos } from './tipos';
 
@@ -161,5 +161,48 @@ describe('documentos en la copia', () => {
   });
   it('el CSV nombra los tipos de documento', () => {
     expect(crearCsv(conDocs).split('\r\n')[1].endsWith(';"Rehúse, Peritación";""')).toBe(true);
+  });
+});
+
+describe('cerrados en la copia y el CSV', () => {
+  const cerrado = { ...datos.coches[0], id: 'k1', matricula: '9999ZZZ', modelo: 'SEAT LEON', fechaCierre: '2026-12-15', documentos: [{ id: 'dk1', tipo: 'peritacion' as const, nombre: 'p.pdf', mime: 'application/pdf', tamano: 2, fecha: '2026-12-10T09:00:00.000Z' }] };
+  const con: Datos = { ...datos, cerrados: [cerrado] };
+
+  it('ida y vuelta de los cerrados con su fecha de cierre y la marca de la app', () => {
+    const texto = crearCopia(con);
+    expect(JSON.parse(texto).app).toBe('coches-para-cerrar');
+    expect(leerCopia(texto).cerrados).toEqual([cerrado]);
+  });
+  it('una copia antigua sin cerrados se lee sin ellos', () => {
+    const vieja = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: datos.coches });
+    expect(leerCopia(vieja).cerrados).toBeUndefined();
+  });
+  it('descarta cerrados repetidos con un coche de la lista o con taller que falta', () => {
+    const rara = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: datos.coches, cerrados: [{ ...cerrado, id: 'c1' }, { ...cerrado, id: 'k2', tallerId: 'nada' }, { ...cerrado, fechaCierre: 'no' }] });
+    const leido = leerCopia(rara).cerrados!;
+    expect(leido.map((c) => c.id)).toEqual(['k1']);
+    expect(leido[0].fechaCierre).toBeUndefined();
+  });
+  it('los archivos de los documentos de cerrados viajan en la copia', async () => {
+    const origen = crearAlmacenMemoria();
+    fijarAlmacenBlobs(origen);
+    await origen.guardar('dk1', new Blob(['peri'], { type: 'application/pdf' }));
+    const reunido = await reunirArchivos([...con.coches, ...con.cerrados!]);
+    expect(reunido).toMatchObject({ total: 1, incluidos: 1 });
+    const { datos: leido, archivos } = leerCopiaCompleta(crearCopia(con, new Date(), reunido.archivos));
+    expect(Object.keys(archivos)).toEqual(['dk1']);
+    fijarAlmacenBlobs(crearAlmacenMemoria());
+    const { datos: final, perdidos } = await aplicarArchivosCopia(leido, archivos);
+    expect(perdidos).toBe(0);
+    expect(final.cerrados?.[0].documentos).toHaveLength(1);
+    fijarAlmacenBlobs(null);
+  });
+  it('crearCsv solo lleva los coches de la lista; crearCsvCerrados lleva FECHA CIERRE', () => {
+    expect(crearCsv(con)).not.toContain('9999ZZZ');
+    const filas = crearCsvCerrados(con).split('\r\n');
+    expect(filas[0].endsWith('"FECHA CIERRE"')).toBe(true);
+    expect(filas).toHaveLength(2);
+    expect(filas[1]).toContain('"9999ZZZ"');
+    expect(filas[1].endsWith('"15-12-2026"')).toBe(true);
   });
 });

@@ -14,10 +14,12 @@ interface Props {
 }
 
 export function VentanaDocumentos({ id, onCerrar }: Props) {
-  const coche = useAlmacen((s) => s.coches.find((c) => c.id === id));
+  const coche = useAlmacen((s) => s.coches.find((c) => c.id === id) ?? s.cerrados.find((c) => c.id === id));
+  // Un coche cerrado solo se puede consultar (abrir y descargar sus documentos).
+  const soloLectura = useAlmacen((s) => !s.coches.some((c) => c.id === id));
   return (
     <Ventana visible={!!id && !!coche} titulo={coche ? `Documentos · ${`${coche.modelo} ${coche.matricula}`.trim()}` : 'Documentos'} onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
-      <SeccionDocumentos cocheId={id} />
+      <SeccionDocumentos cocheId={id} soloLectura={soloLectura} />
     </Ventana>
   );
 }

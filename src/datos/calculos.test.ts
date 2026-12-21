@@ -19,6 +19,7 @@ import {
   textoDiasExactos,
   unirSiniestros,
   cocheCoincide,
+  ordenarCerrados,
   palabrasDeTaller,
 } from './calculos';
 import type { Coche, Taller } from './tipos';
@@ -297,5 +298,15 @@ describe('fecha base (cita o entrada)', () => {
     expect(calcularTotales(lista, REF)).toMatchObject({ semana: 1, mes: 1, sinFecha: 0 });
     expect(filtrarPorAviso(lista, 'semana', REF).map((c) => c.id)).toEqual(['b']);
     expect(filtrarPorAviso(lista, 'mes', REF).map((c) => c.id)).toEqual(['c']);
+  });
+});
+
+describe('ordenarCerrados', () => {
+  const t = { id: 't1', nombre: 'TALLER PRUEBA', telefono: '' };
+  const c = (id: string, matricula: string, fechaCierre?: string) => ({ id, tallerId: 't1', siniestros: [], modelo: 'SEAT', matricula, taxiDiaLibre: '', fechaEntrada: '', fechaCita: '', estado: '', observaciones: '', creado: '', ...(fechaCierre ? { fechaCierre } : null) });
+  it('del cerrado más reciente al más antiguo, y aplica la búsqueda', () => {
+    const lista = [c('a', '1111AAA', '2026-12-01'), c('b', '2222BBB', '2026-12-10'), c('c', '3333CCC')];
+    expect(ordenarCerrados(lista, [t], '').map((x) => x.id)).toEqual(['b', 'a', 'c']);
+    expect(ordenarCerrados(lista, [t], '2222').map((x) => x.id)).toEqual(['b']);
   });
 });

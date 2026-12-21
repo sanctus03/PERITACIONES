@@ -6,6 +6,17 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.9.0 · Carpeta de Cerrados
+
+*21 de diciembre de 2026*
+
+- **Los coches cerrados ya no se pierden**: al cerrar un coche pasa a la carpeta «Cerrados» con su fecha de cierre (el aviso dice «cerrado (está en Cerrados)» y sigue el «Deshacer»). Sus documentos (rehúse, peritación…) se conservan.
+- **Nueva vista «Cerrados (n)»** junto a «Por taller» y «Por fecha»: del cerrado más reciente al más antiguo, con el buscador. Cada fila muestra siniestros, modelo, matrícula, taller, fechas de entrada y cierre y observaciones, deja consultar los documentos y tiene «Reabrir» (vuelve a la lista) y «Borrar definitivamente» (dos pulsaciones y «Deshacer»). Los totales de arriba solo cuentan los coches de la lista.
+- **Datos → Coches**: «Exportar cerrados (CSV)» (con columna FECHA CIERRE) y «Vaciar cerrados» en la zona de peligro.
+- La copia de seguridad incluye los cerrados y sus documentos (las copias antiguas se siguen leyendo). «Borrar todos los datos» también los borra, con «Deshacer». Importar un coche cuya matrícula está en Cerrados no se bloquea, y el formulario avisa: «Esta matrícula está en Cerrados».
+
+---
+
 ## 1.8.4 · Datos por pestañas
 
 *16 de diciembre de 2026*

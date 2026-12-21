@@ -24,7 +24,7 @@ export const TAMANO_MAXIMO_COPIA = 100 * 1024 * 1024;
 export function crearCopia(datos: Datos, momento: Date = new Date(), archivos?: Record<string, string>): string {
   // Objeto con la marca, la versión del formato, la fecha y los datos.
   const hayArchivos = !!archivos && Object.keys(archivos).length > 0;
-  return JSON.stringify({ app: MARCA_COPIA, formato: 1, fecha: momento.toISOString(), talleres: datos.talleres, coches: datos.coches, ...(hayArchivos ? { archivosDocumentos: archivos } : null) }, null, 2);
+  return JSON.stringify({ app: MARCA_COPIA, formato: 1, fecha: momento.toISOString(), talleres: datos.talleres, coches: datos.coches, cerrados: datos.cerrados ?? [], ...(hayArchivos ? { archivosDocumentos: archivos } : null) }, null, 2);
 }
 
 // Nombre del archivo de la copia: coches-para-cerrar-copia-2026-12-09.json.
@@ -69,6 +69,53 @@ function listaDocumentos(valor: unknown, vistos: Set<string>): Documento[] {
   return lista;
 }
 
+// Lee una lista de coches de una copia: solo los válidos (con id y taller existente), sin ids repetidos.
+// «cerrados»: son los de la carpeta «Cerrados» (llevan su fecha de cierre).
+function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, idsCoche: Set<string>, idsDocumento: Set<string>, cerrados: boolean): Coche[] {
+  const coches: Coche[] = [];
+  for (const c of lista) {
+    // Leemos sus campos.
+    const id = texto(c?.id, 100);
+    const tallerId = texto(c?.tallerId, 100);
+    // Sin id, repetido o con un taller que no está en la copia, no vale.
+    if (!id || idsCoche.has(id) || !idsTaller.has(tallerId)) continue;
+    // Fecha de entrada: solo si es una fecha real.
+    const fechaEntrada = leerFechaIso(texto(c.fechaEntrada, 10)) ? texto(c.fechaEntrada, 10) : '';
+    // Observaciones y siniestros. Las copias antiguas no tenían el campo: sus siniestros venían
+    // dentro de las observaciones («Siniestros: 1, 2») y se sacan de ahí.
+    let observaciones = texto(c.observaciones);
+    let siniestros = listaSiniestros(c.siniestros);
+    if (!Array.isArray(c.siniestros)) {
+      const extraido = extraerSiniestrosDeObservaciones(observaciones);
+      observaciones = extraido.observaciones;
+      siniestros = listaSiniestros(extraido.siniestros);
+    }
+    // Documentos adjuntos (las copias antiguas no los traen).
+    const documentos = listaDocumentos(c.documentos, idsDocumento);
+    // Lo guardamos.
+    idsCoche.add(id);
+    coches.push({
+      id,
+      tallerId,
+      siniestros,
+      modelo: texto(c.modelo, 200),
+      matricula: limpiarMatricula(texto(c.matricula, 30)),
+      taxiDiaLibre: texto(c.taxiDiaLibre, 20),
+      fechaEntrada,
+      fechaCita: texto(c.fechaCita, 200),
+      estado: texto(c.estado, 500),
+      observaciones,
+      creado: texto(c.creado, 40),
+      // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
+      ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
+      // Fecha de cierre (solo en «Cerrados»; si falta o no es una fecha, no se inventa: queda sin ella).
+      ...(cerrados && leerFechaIso(texto(c.fechaCierre, 10)) ? { fechaCierre: texto(c.fechaCierre, 10) } : null),
+      ...(documentos.length ? { documentos } : null),
+    });
+  }
+  return coches;
+}
+
 // Lee y comprueba una copia. Lanza un error con un mensaje claro si no es válida.
 export function leerCopia(contenido: string): Datos {
   return leerCopiaCompleta(contenido).datos;
@@ -104,59 +151,23 @@ export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: 
     // Excedencia: las copias antiguas no la traen (queda sin ella).
     talleres.push({ id, nombre, telefono: texto(t.telefono, 100), ...(t.excedencia === true ? { excedencia: true } : null) });
   }
-  // Coches válidos (con id y taller existente), sin ids repetidos.
-  const coches: Coche[] = [];
+  // Coches válidos y cerrados (las copias antiguas no traen «cerrados»), sin ids repetidos entre ellos.
   const idsCoche = new Set<string>();
   const idsDocumento = new Set<string>();
-  for (const c of objeto.coches as Record<string, unknown>[]) {
-    // Leemos sus campos.
-    const id = texto(c?.id, 100);
-    const tallerId = texto(c?.tallerId, 100);
-    // Sin id, repetido o con un taller que no está en la copia, no vale.
-    if (!id || idsCoche.has(id) || !idsTaller.has(tallerId)) continue;
-    // Fecha de entrada: solo si es una fecha real.
-    const fechaEntrada = leerFechaIso(texto(c.fechaEntrada, 10)) ? texto(c.fechaEntrada, 10) : '';
-    // Observaciones y siniestros. Las copias antiguas no tenían el campo: sus siniestros venían
-    // dentro de las observaciones («Siniestros: 1, 2») y se sacan de ahí.
-    let observaciones = texto(c.observaciones);
-    let siniestros = listaSiniestros(c.siniestros);
-    if (!Array.isArray(c.siniestros)) {
-      const extraido = extraerSiniestrosDeObservaciones(observaciones);
-      observaciones = extraido.observaciones;
-      siniestros = listaSiniestros(extraido.siniestros);
-    }
-    // Documentos adjuntos (las copias antiguas no los traen).
-    const documentos = listaDocumentos(c.documentos, idsDocumento);
-    // Lo guardamos.
-    idsCoche.add(id);
-    coches.push({
-      id,
-      tallerId,
-      siniestros,
-      modelo: texto(c.modelo, 200),
-      matricula: limpiarMatricula(texto(c.matricula, 30)),
-      taxiDiaLibre: texto(c.taxiDiaLibre, 20),
-      fechaEntrada,
-      fechaCita: texto(c.fechaCita, 200),
-      estado: texto(c.estado, 500),
-      observaciones,
-      creado: texto(c.creado, 40),
-      // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
-      ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
-      ...(documentos.length ? { documentos } : null),
-    });
-  }
+  const coches = leerCoches(objeto.coches as Record<string, unknown>[], idsTaller, idsCoche, idsDocumento, false);
+  const cerrados = Array.isArray(objeto.cerrados) ? leerCoches(objeto.cerrados as Record<string, unknown>[], idsTaller, idsCoche, idsDocumento, true) : [];
   // Contenido de los documentos (opcional): solo textos de documentos que existen.
   const archivos: Record<string, string> = {};
   const brutos = objeto.archivosDocumentos;
   if (brutos && typeof brutos === 'object' && !Array.isArray(brutos)) {
-    const usados = idsDocumentos(coches);
+    const usados = idsDocumentos([...coches, ...cerrados]);
     for (const [clave, valor] of Object.entries(brutos as Record<string, unknown>)) {
       if (usados.has(clave) && typeof valor === 'string') archivos[clave] = valor;
     }
   }
   // Datos comprobados.
-  return { datos: { talleres, coches }, archivos };
+  // «cerrados» solo va si hay (así una copia antigua se lee igual que antes).
+  return { datos: { talleres, coches, ...(cerrados.length ? { cerrados } : null) }, archivos };
 }
 
 // Pone un valor entre comillas para el CSV (las comillas de dentro se duplican).
@@ -166,13 +177,18 @@ function celda(valor: string): string {
 }
 
 // Crea el CSV con todos los coches, por taller y fecha de entrada. Separado por ";" para que Excel en español lo abra bien.
-export function crearCsv(datos: Datos): string {
+// «conFechaCierre»: para «Cerrados»; añade la columna FECHA CIERRE y los pone del cerrado más reciente al más antiguo.
+function crearCsvCoches(datos: Datos, conFechaCierre: boolean): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS', 'EXCEDENCIA TALLER']];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS', 'EXCEDENCIA TALLER', ...(conFechaCierre ? ['FECHA CIERRE'] : [])]];
   // Coches ordenados por taller y por fecha de entrada.
-  const coches = [...datos.coches].sort((a, b) => compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b));
+  const coches = [...datos.coches].sort((a, b) =>
+    conFechaCierre
+      ? (b.fechaCierre ?? '').localeCompare(a.fechaCierre ?? '')
+      : compararTexto(porId.get(a.tallerId)?.nombre ?? '', porId.get(b.tallerId)?.nombre ?? '') || compararPorEntrada(a, b),
+  );
   // Una fila por coche.
   for (const c of coches) {
     // Su taller.
@@ -180,10 +196,20 @@ export function crearCsv(datos: Datos): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '']);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [c.fechaCierre ? c.fechaCierre.split('-').reverse().join('-') : ''] : [])]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
+}
+
+// Crea el CSV con todos los coches de la lista (sin los cerrados).
+export function crearCsv(datos: Datos): string {
+  return crearCsvCoches(datos, false);
+}
+
+// Crea el CSV con los coches cerrados (los de «datos.cerrados»), con la columna FECHA CIERRE, del más reciente al más antiguo.
+export function crearCsvCerrados(datos: Datos): string {
+  return crearCsvCoches({ talleres: datos.talleres, coches: datos.cerrados ?? [] }, true);
 }
 
 // Crea el CSV con el listado de talleres (A–Z, también los que no tienen coches) y, al final, una fila TOTAL.

@@ -401,6 +401,14 @@ export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: s
     .sort(compararPorEntrada);
 }
 
+// Coches cerrados que coinciden con la búsqueda, del cerrado más reciente al más antiguo.
+export function ordenarCerrados(cerrados: Coche[], talleres: Taller[], busqueda: string): Coche[] {
+  const porId = new Map(talleres.map((taller) => [taller.id, taller]));
+  return cerrados
+    .filter((coche) => cocheCoincide(coche, porId.get(coche.tallerId), busqueda))
+    .sort((a, b) => (b.fechaCierre ?? '').localeCompare(a.fechaCierre ?? ''));
+}
+
 // -----------------------------------------------------------------------------
 // Totales y filtro por aviso (las fichas de arriba de la pantalla)
 // -----------------------------------------------------------------------------
