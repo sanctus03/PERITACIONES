@@ -20,17 +20,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Datos.
 import { useAlmacen, useDatosCargados } from '@/datos/almacen';
-import { calcularTotales, filtrarPorAviso, idsExcedencia, leerOrdenGuardado, ORDEN_INICIAL, type FiltroAviso, type Orden } from '@/datos/calculos';
+import { calcularTotales, filtrarPorAviso, idsExcedencia, leerOrdenGuardado, leerVistaGuardada, ORDEN_INICIAL, type FiltroAviso, type Orden } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Componentes y tema.
-import { Boton } from '@/compartido/componentes';
+import { Boton, Chip } from '@/compartido/componentes';
 import { ANCHO_TABLA, ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Pantallas.
 import { FormularioCoche } from '@/features/coches/FormularioCoche';
 import { VentanaDatos } from '@/features/copia/VentanaDatos';
 import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
 import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
-import { VistaCoches } from '@/features/lista/Vistas';
+import { VistaCoches, VistaPorTaller } from '@/features/lista/Vistas';
 import { VistaCerrados } from '@/features/lista/VistaCerrados';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
@@ -40,7 +40,7 @@ const CLAVE_PREFERENCIAS = 'coches-para-cerrar-preferencias';
 const MS_DESHACER = 8000;
 
 // Vistas posibles.
-type Vista = 'coches' | 'cerrados';
+type Vista = 'coches' | 'taller' | 'cerrados';
 
 // Aviso con "Deshacer".
 interface Deshacer {
@@ -118,6 +118,8 @@ export default function Pantalla() {
   const [vista, setVista] = useState<Vista>('coches');
   // Orden de la tabla de coches (se recuerda entre sesiones).
   const [orden, setOrden] = useState<Orden>(ORDEN_INICIAL);
+  // En «Por taller»: ¿se ocultan los talleres sin coches? (también se recuerda)
+  const [ocultarVacios, setOcultarVacios] = useState(false);
   // Filtro por aviso (se activa tocando "+1 semana" o "+1 mes").
   const [filtro, setFiltro] = useState<FiltroAviso>(null);
   // Ventanas abiertas.
@@ -144,17 +146,26 @@ export default function Pantalla() {
   }, [cargados]);
 
   // Leemos las preferencias guardadas (si falla, se queda lo de por defecto). Las antiguas traían la vista «taller» o
-  // «fecha»: leerOrdenGuardado las migra a la tabla única de coches.
+  // «fecha»: leerOrdenGuardado las migra a la tabla de coches (la vista «taller» vuelve a abrir «Por taller»).
   useEffect(() => {
     AsyncStorage.getItem(CLAVE_PREFERENCIAS)
-      .then((texto) => setOrden(leerOrdenGuardado(texto)))
+      .then((texto) => {
+        setOrden(leerOrdenGuardado(texto));
+        const guardada = leerVistaGuardada(texto);
+        setVista(guardada.vista);
+        setOcultarVacios(guardada.ocultarVacios);
+      })
       .catch(() => {});
   }, []);
 
-  // Cambia el orden y lo guarda (sin esperar y sin preocuparse si falla).
+  // Guarda las preferencias (sin esperar y sin preocuparse si falla). «Cerrados» es una consulta puntual: no se guarda.
+  const guardarPreferencias = (nuevaVista: 'coches' | 'taller', nuevoOrden: Orden, nuevoOcultar: boolean) => {
+    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: nuevaVista, orden: nuevoOrden, ocultarVacios: nuevoOcultar })).catch(() => {});
+  };
+  // Cambia el orden de la tabla de coches y lo guarda.
   const cambiarOrden = (nuevo: Orden) => {
     setOrden(nuevo);
-    AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: 'coches', orden: nuevo })).catch(() => {});
+    guardarPreferencias('coches', nuevo, ocultarVacios);
   };
 
   // El aviso "Deshacer" desaparece solo a los 8 segundos.
@@ -408,20 +419,34 @@ export default function Pantalla() {
           {/* Selector de vista. */}
           <View style={estilos.selector}>
             <View style={[estilos.segmentos, { backgroundColor: colores.relleno }]}>
-              {(['coches', 'cerrados'] as const).map((opcion) => (
+              {(['coches', 'taller', 'cerrados'] as const).map((opcion) => (
                 <Pressable
                   key={opcion}
                   accessibilityRole="button"
                   accessibilityState={{ selected: vista === opcion }}
-                  onPress={() => setVista(opcion)}
+                  onPress={() => {
+                    setVista(opcion);
+                    // «Cerrados» es una consulta puntual: al abrir la app se vuelve a la última vista de la lista.
+                    if (opcion !== 'cerrados') guardarPreferencias(opcion, orden, ocultarVacios);
+                  }}
                   style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
                 >
                   <Text style={{ color: vista === opcion ? colores.primario : colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
-                    {opcion === 'coches' ? `Coches (${coches.length})` : `Cerrados (${cerrados.length})`}
+                    {opcion === 'coches' ? `Coches (${coches.length})` : opcion === 'taller' ? 'Por taller' : `Cerrados (${cerrados.length})`}
                   </Text>
                 </Pressable>
               ))}
             </View>
+            {vista === 'taller' ? (
+              <Chip
+                texto="Ocultar talleres sin coches"
+                activo={ocultarVacios}
+                onPress={() => {
+                  setOcultarVacios(!ocultarVacios);
+                  guardarPreferencias('taller', orden, !ocultarVacios);
+                }}
+              />
+            ) : null}
           </View>
         </View>
       </View>
@@ -440,6 +465,16 @@ export default function Pantalla() {
               </Text>
               <Boton tipo="primario" icono="add" texto="Apuntar el primer coche" onPress={() => nuevoCoche()} />
             </View>
+          ) : vista === 'taller' ? (
+            <VistaPorTaller
+              {...propiedades}
+              mostrarVacios={!ocultarVacios && !filtro}
+              onAbrirTaller={(id) => {
+                setIdTaller(id);
+                setTallerAbierto(true);
+              }}
+              onNuevoCoche={(id) => nuevoCoche(id)}
+            />
           ) : (
             <VistaCoches
               {...propiedades}

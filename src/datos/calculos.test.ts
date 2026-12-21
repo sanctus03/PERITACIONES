@@ -1,5 +1,6 @@
 // Pruebas de los cálculos (fechas, avisos, orden y búsqueda). Siempre con fecha de referencia explícita.
 import {
+  agruparPorTaller,
   avisoCoche,
   calcularTotales,
   diasDesdeBase,
@@ -16,6 +17,7 @@ import {
   normalizar,
   ordenarCoches,
   leerOrdenGuardado,
+  leerVistaGuardada,
   ORDEN_INICIAL,
   textoDiasExactos,
   unirSiniestros,
@@ -128,6 +130,48 @@ describe('ordenarCoches', () => {
     const copia = ids(lista);
     ordenarCoches(lista, tal, 'modelo', 'desc', REF);
     expect(ids(lista)).toEqual(copia);
+  });
+});
+
+describe('agruparPorTaller', () => {
+  const lista = [
+    coche('1', 'a', { fechaEntrada: '2026-12-05', modelo: 'B' }),
+    coche('2', 'a', { fechaEntrada: '', modelo: 'A' }),
+    coche('3', 'a', { fechaEntrada: '2026-12-01', modelo: 'C' }),
+    coche('4', 'b', { matricula: '7318HRM' }),
+    coche('5', 'zz', { fechaEntrada: '2026-12-02' }), // Taller que ya no existe.
+  ];
+  it('ordena talleres A-Z sin acentos y coches por entrada, sin fecha al final', () => {
+    const grupos = agruparPorTaller(talleres, lista, '', false);
+    expect(grupos.map((g) => g.taller.nombre)).toEqual(['ÁLAMO', 'BRASINCA', '(SIN TALLER)']);
+    expect(grupos[1].coches.map((c) => c.id)).toEqual(['3', '1', '2']);
+    expect(grupos[2].coches.map((c) => c.id)).toEqual(['5']);
+  });
+  it('muestra los talleres vacíos si se pide', () => {
+    expect(agruparPorTaller(talleres, lista, '', true).map((g) => g.taller.id)).toEqual(['b', 'a', 'c', '']);
+    expect(agruparPorTaller(talleres, lista, '', false).map((g) => g.taller.id)).not.toContain('c');
+  });
+  it('busca por matrícula y por nombre de taller', () => {
+    expect(agruparPorTaller(talleres, lista, '7318 hrm', false).map((g) => g.taller.id)).toEqual(['b']);
+    const porNombre = agruparPorTaller(talleres, lista, 'zeta', true);
+    expect(porNombre.map((g) => g.taller.id)).toEqual(['c']);
+  });
+  it('la excedencia no cambia la agrupación ni el orden', () => {
+    const tal = talleres.map((t) => (t.id === 'a' ? { ...t, excedencia: true } : t));
+    const grupos = agruparPorTaller(tal, lista, '', false);
+    expect(grupos.map((g) => g.taller.id)).toEqual(['b', 'a', '']);
+    expect(grupos[1].taller.excedencia).toBe(true);
+    expect(grupos[1].coches.map((c) => c.id)).toEqual(['3', '1', '2']);
+  });
+});
+
+describe('leerVistaGuardada', () => {
+  it('«taller» abre Por taller; lo demás, la tabla de coches', () => {
+    expect(leerVistaGuardada('{"vista":"taller","ocultarVacios":true}')).toEqual({ vista: 'taller', ocultarVacios: true });
+    expect(leerVistaGuardada('{"vista":"fecha"}')).toEqual({ vista: 'coches', ocultarVacios: false });
+    expect(leerVistaGuardada('{"vista":"coches","orden":{"columna":"modelo","sentido":"desc"}}')).toEqual({ vista: 'coches', ocultarVacios: false });
+    expect(leerVistaGuardada(null)).toEqual({ vista: 'coches', ocultarVacios: false });
+    expect(leerVistaGuardada('no es json')).toEqual({ vista: 'coches', ocultarVacios: false });
   });
 });
 
