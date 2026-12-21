@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.1.0 · Vuelve la página Por taller
+
+*21 de diciembre de 2026*
+
+- **Vuelve «Por taller»** como tercera vista, junto a «Coches (n)» y «Cerrados (n)»: una banda por taller (A–Z) con su nombre, teléfono, nº de coches y la etiqueta «Excedencia» (tocar el nombre o «Editar» abre el taller) y debajo sus coches por fecha de entrada. El orden es fijo, sin ordenar por columnas; los talleres sin coches se ven (se pueden ocultar con «Ocultar talleres sin coches») y la fila de cada coche es la misma de «Coches» sin la columna Taller.
+- **El buscador y los totales** («+1 semana», «+1 mes», «Conf. cierre») funcionan igual en «Por taller». «Coches» (tabla ordenable) y «Cerrados» no cambian.
+- Las preferencias guardadas con la vista «Por taller» vuelven a abrir esa vista; «Por fecha» sigue abriendo «Coches» ordenado por entrada.
+
+---
+
 ## 2.0.0 · Una sola tabla de coches con columnas ordenables
 
 *21 de diciembre de 2026*

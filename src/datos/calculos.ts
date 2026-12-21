@@ -342,10 +342,52 @@ export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda
   return texto.includes(buscado);
 }
 
+// Un grupo de la vista "Por taller": el taller y sus coches.
+export interface GrupoTaller {
+  taller: Taller; // El taller.
+  coches: Coche[]; // Sus coches (por fecha de entrada).
+}
+
 // Orden por fecha de entrada: los más antiguos primero, los que no tienen fecha al final y, a igual fecha, por modelo.
 export function compararPorEntrada(a: Coche, b: Coche): number {
   // '9999' manda al final los que no tienen fecha.
   return (a.fechaEntrada || '9999').localeCompare(b.fechaEntrada || '9999') || compararTexto(a.modelo, b.modelo);
+}
+
+// Agrupa los coches por taller, como la hoja: talleres A–Z y, dentro, coches por fecha de entrada (orden fijo).
+// Con búsqueda, solo salen los talleres con coches que coinciden (o cuyo nombre o teléfono coincide).
+// Sin búsqueda, los talleres sin coches salen solo si se pide (mostrarVacios).
+export function agruparPorTaller(talleres: Taller[], coches: Coche[], busqueda: string, mostrarVacios: boolean): GrupoTaller[] {
+  // Talleres por id, para encontrarlos rápido.
+  const porId = new Map(talleres.map((taller) => [taller.id, taller]));
+  // Coches de cada taller.
+  const grupos = new Map<string, Coche[]>();
+  // Repartimos los coches que coinciden con la búsqueda.
+  for (const coche of coches) {
+    // Si no coincide, lo saltamos.
+    if (!cocheCoincide(coche, porId.get(coche.tallerId), busqueda)) continue;
+    // Lo añadimos a su taller.
+    grupos.set(coche.tallerId, [...(grupos.get(coche.tallerId) ?? []), coche]);
+  }
+  // ¿Hay búsqueda?
+  const hayBusqueda = normalizar(busqueda) !== '';
+  // Talleres que se muestran.
+  const resultado: GrupoTaller[] = [];
+  // Recorremos los talleres en orden alfabético.
+  for (const taller of [...talleres].sort((a, b) => compararTexto(a.nombre, b.nombre))) {
+    // Sus coches, por fecha de entrada (los que llevan más tiempo arriba; sin fecha, al final).
+    const lista = (grupos.get(taller.id) ?? []).sort(compararPorEntrada);
+    // ¿Coincide el nombre o el teléfono del taller con lo buscado?
+    const nombreCoincide = hayBusqueda && normalizar(`${taller.nombre} ${taller.telefono}`).replace(/\s/g, '').includes(normalizar(busqueda).replace(/\s/g, ''));
+    // Decidimos si se muestra.
+    if (lista.length > 0 || nombreCoincide || (!hayBusqueda && mostrarVacios)) resultado.push({ taller, coches: lista });
+  }
+  // Coches cuyo taller ya no existe (no debería pasar, pero así nunca se pierden).
+  const huerfanos = [...grupos.entries()].filter(([id]) => !porId.has(id)).flatMap(([, lista]) => lista);
+  // Si hay, los ponemos al final en un grupo propio.
+  if (huerfanos.length > 0) resultado.push({ taller: { id: '', nombre: '(SIN TALLER)', telefono: '' }, coches: huerfanos.sort(compararPorEntrada) });
+  // Resultado.
+  return resultado;
 }
 
 // Columnas por las que se puede ordenar la tabla de coches abiertos.
@@ -447,6 +489,19 @@ export function leerOrdenGuardado(texto: string | null | undefined): Orden {
   const columna = COLUMNAS_VALIDAS.find((c) => c === p.orden?.columna);
   if (columna) return { columna, sentido: p.orden?.sentido === 'desc' ? 'desc' : 'asc' };
   return p.vista === 'fecha' ? { columna: 'entrada', sentido: 'asc' } : ORDEN_INICIAL;
+}
+
+// Vista de lista guardada en las preferencias: «taller» (Por taller, orden fijo) o «coches» (tabla ordenable).
+// Las preferencias antiguas con la vista «taller» vuelven a abrir «Por taller»; «fecha» y lo demás, la tabla de coches.
+export function leerVistaGuardada(texto: string | null | undefined): { vista: 'coches' | 'taller'; ocultarVacios: boolean } {
+  let p: { vista?: unknown; ocultarVacios?: unknown } = {};
+  try {
+    const leido: unknown = texto ? JSON.parse(texto) : {};
+    if (leido && typeof leido === 'object') p = leido as typeof p;
+  } catch {
+    // Texto roto: valores por defecto.
+  }
+  return { vista: p.vista === 'taller' ? 'taller' : 'coches', ocultarVacios: p.ocultarVacios === true };
 }
 
 // Pone fecha de cierre a un coche cerrado que no la tiene: la que traía (o el antiguo «cierreAproximado», que ya no existe) o, si no, «porDefecto».

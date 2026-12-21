@@ -182,11 +182,21 @@ const peso = (clave: ColumnaOrden) => COLUMNAS.find((c) => c.clave === clave)?.p
 
 // Cabecera de la tabla (solo en pantallas anchas). Cada título es un botón que ordena por esa columna:
 // una pulsación ordena de menor a mayor y otra, de mayor a menor. La columna activa muestra ▲ o ▼.
-export function CabeceraTabla({ orden, onOrdenar }: { orden: Orden; onOrdenar: (columna: ColumnaOrden) => void }) {
+export function CabeceraTabla({ orden, onOrdenar, sinTaller = false }: { orden?: Orden; onOrdenar?: (columna: ColumnaOrden) => void; sinTaller?: boolean }) {
   // Colores.
   const { colores } = useTema();
   // Un título pulsable.
   const titulo = (clave: ColumnaOrden, nombre: string, estilo: object) => {
+    // Sin orden (vista «Por taller»): títulos fijos, sin botón.
+    if (!orden || !onOrdenar) {
+      return (
+        <View key={clave} style={[estilos.tituloCabecera, estilo]}>
+          <Text style={[estilos.textoCabecera, { color: colores.textoSecundario }]} numberOfLines={1}>
+            {nombre}
+          </Text>
+        </View>
+      );
+    }
     const activa = orden.columna === clave;
     return (
       <Pressable
@@ -208,9 +218,9 @@ export function CabeceraTabla({ orden, onOrdenar }: { orden: Orden; onOrdenar: (
   // Dibujo.
   return (
     <View style={[estilos.fila, estilos.cabecera, { borderTopColor: colores.separador, backgroundColor: colores.tarjeta }]}>
-      {COLUMNAS.map((c) => titulo(c.clave, c.nombre, { flex: c.peso }))}
+      {COLUMNAS.filter((c) => !(sinTaller && c.clave === 'taller')).map((c) => titulo(c.clave, c.nombre, { flex: c.peso }))}
       {/* Columna del botón «Conf. cierre» (marcados primero al ordenar). */}
-      {titulo('marca', 'Marca', { width: ANCHO_MARCA })}
+      {titulo('marca', orden ? 'Marca' : '', { width: ANCHO_MARCA })}
     </View>
   );
 }
@@ -220,6 +230,7 @@ interface Props {
   coche: Coche; // El coche.
   taller: Taller; // Su taller (nombre y teléfono salen en la propia fila).
   onAbrirTaller?: () => void; // Al tocar el nombre del taller (abre su formulario sin abrir el coche).
+  sinTaller?: boolean; // No mostrar el taller (en «Por taller» es la banda).
   excedencia?: boolean; // ¿Su taller está en excedencia? No cuenta los días ni da aviso.
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
@@ -229,7 +240,7 @@ interface Props {
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, onAbrirTaller, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
@@ -314,7 +325,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, excedencia = false, ta
         ]}
       >
         <View style={{ flex: peso('siniestro') }}>{siniestros}</View>
-        <View style={{ flex: peso('taller') }}>{celdaTaller}</View>
+        {sinTaller ? null : <View style={{ flex: peso('taller') }}>{celdaTaller}</View>}
         <View style={{ flex: peso('modelo') }}>
           <Text style={[estiloTexto, estilos.negrita]}>{coche.modelo}</Text>
           {etiquetaEspera}
@@ -373,6 +384,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, excedencia = false, ta
         <Text style={[estiloTexto, estilos.matricula]}>{coche.matricula}</Text>
       </View>
       {/* Taller (se puede pulsar para editarlo) con su teléfono. */}
+      {sinTaller ? null : (
       <View style={estilos.lineaTaller}>
         {taller.id && onAbrirTaller ? (
           <Pressable
@@ -392,6 +404,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, excedencia = false, ta
         {taller.telefono ? <Text style={estiloSecundario}>{taller.telefono}</Text> : null}
         {excedencia ? <Text style={[estilos.pequeno, estilos.etiquetaEspera, { color: colores.textoSecundario }]}>Excedencia</Text> : null}
       </View>
+      )}
       {/* Segunda línea: entrada, taxi y cita. */}
       <Text style={estiloSecundario}>
         {[
