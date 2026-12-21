@@ -8,7 +8,7 @@
 // guarda y la ventana los enseña antes de aplicarlos).
 // =============================================================================
 
-import { crearId, emparejarTaller, limpiarMatricula, normalizar } from './calculos';
+import { crearId, emparejarTaller, fechaIso, hoy, limpiarMatricula, normalizar } from './calculos';
 import type { Coche, Datos, Taller } from './tipos';
 
 // Clave para saber si dos coches son el mismo: la matrícula; si no tiene, modelo + siniestros. Vacía = no se puede identificar.
@@ -30,7 +30,7 @@ function buscarTaller(nombre: string, actuales: Taller[]): Taller | undefined {
 }
 
 // Coches que pasarían a «Cerrados»: los del archivo (lista y cerrados) cuya clave no está en los datos actuales.
-// «fechaOrigen» (AAAA-MM-DD, opcional): fecha del archivo; los que no traen fecha de cierre quedan «cerrados después de esa fecha».
+// «fechaOrigen» (AAAA-MM-DD, opcional): fecha del archivo; los que no traen fecha de cierre se cierran ese día (o hoy, si el archivo no tiene fecha).
 export function planificarRecuperacion(actual: Datos, origen: Datos, fechaOrigen?: string): Coche[] {
   // Claves que ya existen (lista y cerrados): no se repiten.
   const vistas = new Set<string>();
@@ -48,16 +48,15 @@ export function planificarRecuperacion(actual: Datos, origen: Datos, fechaOrigen
     // Taller: el actual con ese nombre; si no lo hay, solo se guarda el nombre (no se crea ningún taller).
     const nombre = nombresOrigen.get(c.tallerId) ?? '';
     const taller = buscarTaller(nombre, actual.talleres);
-    const { tallerId: _t, fechaCierre, nombreTaller: _n, cierreAproximado: _a, id: _i, ...resto } = c;
+    const { tallerId: _t, fechaCierre, nombreTaller: _n, id: _i, ...resto } = c;
     resultado.push({
       ...resto,
       id: crearId('c'),
       tallerId: taller?.id ?? '',
       siniestros: [...(c.siniestros ?? [])],
-      // Si el archivo ya sabía cuándo se cerró, se respeta; si no, queda sin fecha.
-      fechaCierre: fechaCierre ?? '',
+      // Si el archivo ya sabía cuándo se cerró, se respeta; si no, el día del archivo (o hoy). Se puede cambiar en «Cerrados».
+      fechaCierre: fechaCierre || fechaOrigen || fechaIso(hoy()),
       ...(!taller && nombre ? { nombreTaller: nombre } : null),
-      ...(!fechaCierre && fechaOrigen ? { cierreAproximado: fechaOrigen } : null),
     });
   }
   return resultado;

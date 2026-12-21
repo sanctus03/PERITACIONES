@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 1.9.2 · Fecha de cierre
+
+*21 de diciembre de 2026*
+
+- **Todos los cerrados tienen fecha de cierre**: en «Cerrados» ya no sale «Cierre: después del…» ni «sin fecha», sino siempre «Cierre: dd-mm-aaaa». Los coches recuperados de una copia antigua se cierran el día de esa copia (o hoy, si el archivo no trae fecha), y los que ya estaban recuperados se actualizan solos al abrir la app.
+- **La fecha se puede cambiar**: toca «Cierre: …» (lápiz) y escribe la fecha (dd-mm, dd-mm-aa, dd-mm-aaaa o dd/mm/aaaa). Intro o salir del campo guarda, Escape cancela, y si no es una fecha sale «Fecha no válida» sin guardar. Después, «Deshacer».
+- El CSV de cerrados y la lectura de copias de seguridad también usan siempre una fecha de cierre.
+
+---
+
 ## 1.9.1 · Recuperar cerrados de una copia antigua
 
 *21 de diciembre de 2026*

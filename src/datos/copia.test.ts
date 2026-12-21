@@ -181,7 +181,8 @@ describe('cerrados en la copia y el CSV', () => {
     const rara = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: datos.coches, cerrados: [{ ...cerrado, id: 'c1' }, { ...cerrado, id: 'k2', tallerId: 'nada' }, { ...cerrado, fechaCierre: 'no' }] });
     const leido = leerCopia(rara).cerrados!;
     expect(leido.map((c) => c.id)).toEqual(['k1']);
-    expect(leido[0].fechaCierre).toBeUndefined();
+    // Fecha no válida: se le pone la de hoy (la copia no trae día).
+    expect(leido[0].fechaCierre).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
   it('los archivos de los documentos de cerrados viajan en la copia', async () => {
     const origen = crearAlmacenMemoria();

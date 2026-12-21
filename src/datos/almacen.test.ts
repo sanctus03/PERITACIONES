@@ -386,7 +386,7 @@ describe('carpeta «Cerrados»', () => {
   it('la migración a la versión 6 crea la lista vacía y conserva la que ya hay', () => {
     const viejo = { talleres: [{ id: 't', nombre: 'A', telefono: '' }], coches: [] };
     expect(migrarAlmacen(viejo, 5).cerrados).toEqual([]);
-    expect(migrarAlmacen({ ...viejo, cerrados: [{ id: 'x' }] }, 6).cerrados).toEqual([{ id: 'x' }]);
+    expect(migrarAlmacen({ ...viejo, cerrados: [{ id: 'x', fechaCierre: '2026-01-02' }] }, 6).cerrados).toEqual([{ id: 'x', fechaCierre: '2026-01-02' }]);
     expect(migrarAlmacen({ ...viejo, cerrados: 'raro' }, 6).cerrados).toEqual([]);
   });
   it('cerrar pasa el coche a Cerrados con su fecha, y deshacer lo devuelve a la lista', () => {

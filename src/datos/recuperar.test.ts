@@ -1,7 +1,7 @@
 // Pruebas de «Recuperar cerrados de una copia antigua» (datos inventados).
-import { useAlmacen } from './almacen';
+import { migrarAlmacen, useAlmacen } from './almacen';
 import { crearCopia, crearCsvCerrados, leerCopia, leerCopiaCompleta } from './copia';
-import { ordenarCerrados } from './calculos';
+import { fechaIso, hoy, ordenarCerrados } from './calculos';
 import { leerArchivoImportado } from '@/features/importar/leerArchivo';
 import type { Coche, Datos } from './tipos';
 
@@ -51,19 +51,20 @@ describe('recuperarCerradosDe', () => {
     expect(corsa.tallerId).toBe('');
     expect(corsa.nombreTaller).toBe('ESTRELLA');
     expect(s.talleres).toHaveLength(1);
-    // Conserva siniestros, observaciones y documentos; fecha sin saber + día de la copia.
+    // Conserva siniestros, observaciones y documentos; fecha de cierre = día de la copia.
     expect(ka.siniestros).toEqual(['555']);
     expect(ka.observaciones).toBe('nota');
     expect(ka.documentos).toHaveLength(1);
-    expect(ka.fechaCierre).toBe('');
-    expect(ka.cierreAproximado).toBe('2026-03-01');
+    expect(ka.fechaCierre).toBe('2026-03-01');
+    expect(ka).not.toHaveProperty('cierreAproximado');
     expect(ka.id).not.toBe('a2');
   });
   it('sin matrícula usa modelo y siniestros, y se puede repetir sin duplicar', () => {
     const sinPlaca: Datos = { talleres: antigua.talleres, coches: [coche('x1', 'o1', 'DACIA SANDERO', '', { siniestros: ['9'] }), coche('x2', 'o1', '', '')] };
     expect(useAlmacen.getState().recuperarCerradosDe(sinPlaca).anadidos).toBe(1);
     expect(useAlmacen.getState().recuperarCerradosDe(sinPlaca).anadidos).toBe(0);
-    expect(useAlmacen.getState().cerrados.find((c) => c.modelo === 'DACIA SANDERO')?.cierreAproximado).toBeUndefined();
+    // Sin fecha de copia: se cierra hoy.
+    expect(useAlmacen.getState().cerrados.find((c) => c.modelo === 'DACIA SANDERO')?.fechaCierre).toBe(fechaIso(hoy()));
   });
   it('se deshace con quitarCerrados', () => {
     const r = useAlmacen.getState().recuperarCerradosDe(antigua);
@@ -86,21 +87,22 @@ describe('recuperarCerradosDe', () => {
 });
 
 describe('cerrados recuperados en la copia, el orden y el CSV', () => {
-  it('la copia conserva nombreTaller, cierreAproximado y tallerId vacío', () => {
+  it('la copia conserva nombreTaller, fecha de cierre y tallerId vacío', () => {
     useAlmacen.getState().recuperarCerradosDe(antigua, '2026-03-01');
     const { talleres, coches, cerrados } = useAlmacen.getState();
     const leido = leerCopia(crearCopia({ talleres, coches, cerrados }));
     expect(leido.cerrados).toEqual(cerrados);
   });
-  it('los sin fecha van al final y el CSV muestra nombre y «después del»', () => {
+  it('los recuperados se ordenan por fecha y el CSV muestra nombre y fecha de cierre', () => {
     useAlmacen.getState().recuperarCerradosDe(antigua, '2026-03-01');
     const { talleres, cerrados } = useAlmacen.getState();
     const orden = ordenarCerrados(cerrados, talleres, '');
     expect(orden[0].id).toBe('c9');
-    expect(orden.slice(1).every((c) => !c.fechaCierre)).toBe(true);
+    expect(orden.every((c) => !!c.fechaCierre)).toBe(true);
     const csv = crearCsvCerrados({ talleres, coches: [], cerrados });
     expect(csv).toContain('ESTRELLA');
-    expect(csv).toContain('después del 01-03-2026');
+    expect(csv).toContain('01-03-2026');
+    expect(csv).not.toContain('después del');
     expect(ordenarCerrados(cerrados, talleres, 'estrella')).toHaveLength(1);
   });
   it('reabrir uno sin taller usa o crea el taller por su nombre', () => {
@@ -111,6 +113,38 @@ describe('cerrados recuperados en la copia, el orden y el CSV', () => {
     const abierto = s.coches.find((c) => c.id === corsa.id)!;
     expect(s.talleres.find((t) => t.id === abierto.tallerId)?.nombre).toBe('ESTRELLA');
     expect(abierto.nombreTaller).toBeUndefined();
-    expect(abierto.cierreAproximado).toBeUndefined();
+    expect(abierto.fechaCierre).toBeUndefined();
+  });
+});
+
+describe('fecha de cierre de los cerrados (1.9.2)', () => {
+  it('migración 6→7: los cerrados sin fecha usan cierreAproximado o hoy, y se quita ese campo', () => {
+    const viejo = { talleres: [], coches: [], cerrados: [
+      { ...coche('m1', 't1', 'SEAT LEON', '1000ZZZ'), fechaCierre: '', cierreAproximado: '2026-02-03' },
+      { ...coche('m2', 't1', 'FIAT PANDA', '2000YYY'), fechaCierre: '' },
+      { ...coche('m3', 't1', 'KIA RIO', '3000XXX'), fechaCierre: '2026-04-05' },
+    ] };
+    const r = migrarAlmacen(viejo, 6).cerrados!;
+    expect(r.map((c) => c.fechaCierre)).toEqual(['2026-02-03', fechaIso(hoy()), '2026-04-05']);
+    expect(r.every((c) => !('cierreAproximado' in c))).toBe(true);
+  });
+  it('cambiarFechaCierre cambia la fecha, devuelve la anterior y rechaza lo no válido', () => {
+    useAlmacen.getState().recuperarCerradosDe(antigua, '2026-03-01');
+    const id = useAlmacen.getState().cerrados.find((c) => c.matricula === '2222BBB')!.id;
+    expect(useAlmacen.getState().cambiarFechaCierre(id, '2026-03-15')).toBe('2026-03-01');
+    expect(useAlmacen.getState().cerrados.find((c) => c.id === id)?.fechaCierre).toBe('2026-03-15');
+    expect(useAlmacen.getState().cambiarFechaCierre(id, 'mañana')).toBeUndefined();
+    expect(useAlmacen.getState().cambiarFechaCierre('nada', '2026-03-15')).toBeUndefined();
+    // Sigue ordenando del más reciente al más antiguo.
+    const { talleres, cerrados } = useAlmacen.getState();
+    expect(ordenarCerrados(cerrados, talleres, '')[0].id).toBe('c9');
+  });
+  it('leerCopia pone la fecha de la copia (o hoy) a los cerrados sin ella y convierte cierreAproximado', () => {
+    const copia = JSON.parse(crearCopia({ talleres: antigua.talleres, coches: [], cerrados: [coche('z1', 'o1', 'OPEL CORSA', '7777RRR', { fechaCierre: '' }), coche('z2', 'o1', 'AUDI A3', '8888SSS')] }, new Date('2026-03-01T12:00:00Z')));
+    copia.cerrados[1] = { ...copia.cerrados[1], fechaCierre: '', cierreAproximado: '2026-02-10' };
+    const leido = leerCopia(JSON.stringify(copia));
+    expect(leido.cerrados!.map((c) => c.fechaCierre)).toEqual(['2026-03-01', '2026-02-10']);
+    delete copia.fecha;
+    expect(leerCopia(JSON.stringify(copia)).cerrados![0].fechaCierre).toBe(fechaIso(hoy()));
   });
 });
