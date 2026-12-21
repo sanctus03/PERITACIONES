@@ -44,8 +44,7 @@ export interface Coche {
   observaciones: string; // Notas libres.
   creado: string; // Momento en que se apuntó (ISO), para saber el orden real de alta.
   documentos?: Documento[]; // Documentos adjuntos (rehúse, peritación...). Ausente = ninguno.
-  fechaCierre?: string; // Solo en los coches de «Cerrados»: día en que se cerró (AAAA-MM-DD). Vacío = no se sabe (recuperado de una copia antigua).
-  cierreAproximado?: string; // Solo en cerrados recuperados sin fecha: día de la copia de la que vienen (AAAA-MM-DD); se cerraron después de ese día.
+  fechaCierre?: string; // Solo en los coches de «Cerrados»: día en que se cerró (AAAA-MM-DD). En los recuperados de una copia antigua, el día de esa copia (se puede cambiar a mano).
   nombreTaller?: string; // Solo en cerrados recuperados cuyo taller ya no existe (tallerId vacío): su nombre, para seguir mostrándolo.
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }

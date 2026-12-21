@@ -9,7 +9,7 @@
 // =============================================================================
 
 // Cálculos de texto y fechas.
-import { calcularTotales, compararPorEntrada, compararTexto, extraerSiniestrosDeObservaciones, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
+import { calcularTotales, compararPorEntrada, compararTexto, conFechaCierre, extraerSiniestrosDeObservaciones, fechaIso, hoy, leerFechaIso, limpiarMatricula, unirSiniestros } from './calculos';
 // Tipos de datos.
 import { idsDocumentos, textoTiposDocumentos, TIPOS_DOCUMENTO } from './documentos';
 import type { Coche, Datos, Documento, Taller } from './tipos';
@@ -109,12 +109,11 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
       creado: texto(c.creado, 40),
       // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
-      // Fecha de cierre (solo en «Cerrados»; si falta o no es una fecha, no se inventa: queda sin ella).
-      ...(cerrados && (leerFechaIso(texto(c.fechaCierre, 10)) || c.fechaCierre === '') ? { fechaCierre: texto(c.fechaCierre, 10) } : null),
+      // Fecha de cierre (solo en «Cerrados»): la suya o, en copias de 1.9.1, el antiguo «cierreAproximado». Si no hay, queda '' y leerCopiaCompleta le pone la fecha de la copia.
+      ...(cerrados ? { fechaCierre: leerFechaIso(texto(c.fechaCierre, 10)) ? texto(c.fechaCierre, 10) : leerFechaIso(texto(c.cierreAproximado, 10)) ? texto(c.cierreAproximado, 10) : '' } : null),
       ...(documentos.length ? { documentos } : null),
-      // Cerrados recuperados: nombre del taller que ya no existe y día de la copia de la que vienen.
+      // Cerrados recuperados: nombre del taller que ya no existe.
       ...(cerrados && texto(c.nombreTaller, 200) ? { nombreTaller: texto(c.nombreTaller, 200) } : null),
-      ...(cerrados && leerFechaIso(texto(c.cierreAproximado, 10)) ? { cierreAproximado: texto(c.cierreAproximado, 10) } : null),
     });
   }
   return coches;
@@ -159,7 +158,12 @@ export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: 
   const idsCoche = new Set<string>();
   const idsDocumento = new Set<string>();
   const coches = leerCoches(objeto.coches as Record<string, unknown>[], idsTaller, idsCoche, idsDocumento, false);
-  const cerrados = Array.isArray(objeto.cerrados) ? leerCoches(objeto.cerrados as Record<string, unknown>[], idsTaller, idsCoche, idsDocumento, true) : [];
+  // «dia»: día en que se hizo la copia (AAAA-MM-DD), si el archivo la trae.
+  const dia = texto(objeto.fecha, 10);
+  // Los cerrados sin fecha de cierre (copias antiguas) se cierran el día de la copia o, si no la trae, hoy.
+  const cerrados = Array.isArray(objeto.cerrados)
+    ? leerCoches(objeto.cerrados as Record<string, unknown>[], idsTaller, idsCoche, idsDocumento, true).map((c) => conFechaCierre(c, leerFechaIso(dia) ? dia : fechaIso(hoy())))
+    : [];
   // Contenido de los documentos (opcional): solo textos de documentos que existen.
   const archivos: Record<string, string> = {};
   const brutos = objeto.archivosDocumentos;
@@ -172,7 +176,6 @@ export function leerCopiaCompleta(contenido: string): { datos: Datos; archivos: 
   // Datos comprobados.
   // «cerrados» solo va si hay (así una copia antigua se lee igual que antes).
   // «fecha»: día en que se hizo la copia (AAAA-MM-DD), si el archivo la trae.
-  const dia = texto(objeto.fecha, 10);
   return { datos: { talleres, coches, ...(cerrados.length ? { cerrados } : null) }, archivos, ...(leerFechaIso(dia) ? { fecha: dia } : null) };
 }
 
@@ -202,7 +205,7 @@ function crearCsvCoches(datos: Datos, conFechaCierre: boolean): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? c.nombreTaller ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [c.fechaCierre ? c.fechaCierre.split('-').reverse().join('-') : c.cierreAproximado ? `después del ${c.cierreAproximado.split('-').reverse().join('-')}` : ''] : [])]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? c.nombreTaller ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [(c.fechaCierre ?? '').split('-').reverse().join('-')] : [])]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');

@@ -23,7 +23,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 // Utilidades.
-import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, fechaIso, hoy, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
+import { conFechaCierre, emparejarTaller, crearId, extraerSiniestrosDeObservaciones, fechaIso, hoy, leerFechaIso, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
 // Tipos.
 import type { Coche, Datos, Documento, Taller } from './tipos';
 // Archivos de los documentos adjuntos (IndexedDB).
@@ -60,6 +60,8 @@ interface Almacen extends Omit<Datos, 'cerrados'> {
   guardarCoche: (datos: DatosCoche, id?: string) => string;
   // Marca o desmarca un coche como «se puede cerrar, espera confirmación del taller». Devuelve la marca nueva (o undefined si el coche no existe).
   alternarPendienteTaller: (id: string) => boolean | undefined;
+  // Cambia la fecha de cierre (AAAA-MM-DD) de un coche de «Cerrados». Devuelve la anterior para poder deshacer (undefined si no existe o la fecha no es válida).
+  cambiarFechaCierre: (id: string, fecha: string) => string | undefined;
   // Cambia solo las observaciones de un coche (sin abrir el formulario). Devuelve las anteriores para poder deshacer (undefined si no existe).
   guardarObservaciones: (id: string, texto: string) => string | undefined;
   // Apunta un documento en el expediente de un coche (el archivo ya debe estar guardado con documentos.ts). Devuelve false si el coche no existe.
@@ -162,6 +164,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
 }
 
 // Migra los datos guardados por una versión anterior (se usa al abrir la app).
+// Versión 6 → 7: los cerrados recuperados sin fecha de cierre pasan a tener una (la de su copia, «cierreAproximado», o la de hoy) y desaparece ese campo.
 // Versión 5 → 6: aparece la lista «cerrados» (carpeta de coches cerrados). Empieza vacía y no cambia nada más.
 // Versión 4 → 5: aparece la marca opcional «excedencia» del taller. Ningún taller anterior la tiene (queda sin ella) y no cambia nada más.
 // Versión 3 → 4: aparece la lista opcional «documentos». Ningún coche anterior la tiene (queda sin ella) y no cambia nada más.
@@ -189,7 +192,8 @@ export function migrarAlmacen(guardado: unknown, version: number): Datos {
     return { ...coche, siniestros: extraido.siniestros, observaciones: extraido.observaciones, pendienteTaller };
   });
   // Cerrados (versión 6): solo se conservan si ya venían guardados; antes empiezan vacíos.
-  const cerrados = version >= 6 && Array.isArray(estado.cerrados) ? estado.cerrados : [];
+  // Versión 7: todo cerrado tiene fecha de cierre; los que no la tenían (recuperados en la 1.9.1) usan el día de su copia («cierreAproximado») o hoy.
+  const cerrados = version >= 6 && Array.isArray(estado.cerrados) ? estado.cerrados.map((c) => (version >= 7 ? c : conFechaCierre(c, fechaIso(hoy())))) : [];
   // Datos migrados.
   return { talleres, coches, cerrados };
 }
@@ -309,6 +313,13 @@ export const useAlmacen = create<Almacen>()(
         return coche.observaciones;
       },
 
+      cambiarFechaCierre: (id, fecha) => {
+        const coche = get().cerrados.find((c) => c.id === id);
+        if (!coche || !leerFechaIso(fecha)) return undefined;
+        set((estado) => ({ cerrados: estado.cerrados.map((c) => (c.id === id ? { ...c, fechaCierre: fecha } : c)) }));
+        return coche.fechaCierre ?? '';
+      },
+
       anadirDocumento: (cocheId, documento) => {
         const coche = get().coches.find((c) => c.id === cocheId);
         if (!coche) return false;
@@ -345,7 +356,7 @@ export const useAlmacen = create<Almacen>()(
 
       restaurarCoche: (coche) => {
         // Sin la fecha de cierre ni las marcas de recuperado (si venía de «Cerrados»).
-        const { fechaCierre: _cierre, cierreAproximado: _aprox, nombreTaller, ...abierto } = coche;
+        const { fechaCierre: _cierre, nombreTaller, ...abierto } = coche;
         // Un cerrado recuperado puede no tener taller: se usa el actual con ese nombre, o se crea (un coche de la lista siempre tiene taller).
         if (!abierto.tallerId || nombreTaller !== undefined) {
           const talleres = get().talleres;
@@ -541,7 +552,7 @@ export const useAlmacen = create<Almacen>()(
       // Dónde se guarda.
       storage: createJSONStorage(() => AsyncStorage),
       // Versión del formato de los datos: 2 = con el campo «siniestros», 3 = con la marca «pendienteTaller», 4 = con «documentos», 5 = con «excedencia» del taller, 6 = con la lista «cerrados» (ver migrarAlmacen).
-      version: 6,
+      version: 7,
       // Al abrir datos guardados con una versión anterior, se migran.
       migrate: (guardado, version) => migrarAlmacen(guardado, version),
       // Solo se guardan los datos, no las funciones.

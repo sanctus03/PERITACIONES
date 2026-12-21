@@ -401,16 +401,19 @@ export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: s
     .sort(compararPorEntrada);
 }
 
-// Coches cerrados que coinciden con la búsqueda, del cerrado más reciente al más antiguo (los sin fecha de cierre, al final).
+// Pone fecha de cierre a un coche cerrado que no la tiene: la que traía (o el antiguo «cierreAproximado», que ya no existe) o, si no, «porDefecto».
+// Quita «cierreAproximado». Se usa al migrar datos guardados y al leer copias antiguas.
+export function conFechaCierre(coche: Coche & { cierreAproximado?: string }, porDefecto: string): Coche {
+  const { cierreAproximado, ...resto } = coche;
+  return { ...resto, fechaCierre: coche.fechaCierre || cierreAproximado || porDefecto };
+}
+
+// Coches cerrados que coinciden con la búsqueda, del cerrado más reciente al más antiguo.
 export function ordenarCerrados(cerrados: Coche[], talleres: Taller[], busqueda: string): Coche[] {
   const porId = new Map(talleres.map((taller) => [taller.id, taller]));
   return cerrados
     .filter((coche) => cocheCoincide(coche, porId.get(coche.tallerId), busqueda))
-    .sort((a, b) => {
-      // Sin fecha de cierre, al final (entre ellos, el de copia más reciente primero).
-      if (!a.fechaCierre !== !b.fechaCierre) return a.fechaCierre ? -1 : 1;
-      return (b.fechaCierre || b.cierreAproximado || '').localeCompare(a.fechaCierre || a.cierreAproximado || '');
-    });
+    .sort((a, b) => (b.fechaCierre ?? '').localeCompare(a.fechaCierre ?? ''));
 }
 
 // -----------------------------------------------------------------------------

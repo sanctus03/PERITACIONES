@@ -108,6 +108,7 @@ export default function Pantalla() {
   const reabrirCoche = useAlmacen((s) => s.reabrirCoche);
   const borrarCerrado = useAlmacen((s) => s.borrarCerrado);
   const restaurarCerrados = useAlmacen((s) => s.restaurarCerrados);
+  const cambiarFechaCierre = useAlmacen((s) => s.cambiarFechaCierre);
   const restaurarTaller = useAlmacen((s) => s.restaurarTaller);
   const alternarPendienteTaller = useAlmacen((s) => s.alternarPendienteTaller);
   const guardarObservaciones = useAlmacen((s) => s.guardarObservaciones);
@@ -238,6 +239,12 @@ export default function Pantalla() {
   const alBorrarCerrado = (coche: Coche) => {
     const borrado = borrarCerrado(coche.id);
     if (borrado) setDeshacer({ texto: `${`${borrado.modelo} ${borrado.matricula}`.trim()} borrado definitivamente`, accion: () => restaurarCerrados([borrado]), ms: 12000 });
+  };
+  // Cambia la fecha de cierre de un cerrado (se deshace con «Deshacer»).
+  const alCambiarFechaCierre = (coche: Coche, fecha: string) => {
+    const anterior = cambiarFechaCierre(coche.id, fecha);
+    if (anterior === undefined) return;
+    setDeshacer({ texto: `Fecha de cierre de ${`${coche.modelo} ${coche.matricula}`.trim()} cambiada`, accion: () => cambiarFechaCierre(coche.id, anterior) });
   };
   // Marca o desmarca un coche como «conf. cierre» desde la lista (se deshace tocando el botón otra vez o con «Deshacer»).
   const alternarMarca = (id: string) => {
@@ -441,7 +448,7 @@ export default function Pantalla() {
       <ScrollView contentContainerStyle={[estilos.contenido, { paddingBottom: 120 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={estilos.columna}>
           {vista === 'cerrados' ? (
-            <VistaCerrados talleres={talleres} cerrados={cerrados} busqueda={busqueda} onReabrir={alReabrir} onBorrar={alBorrarCerrado} onAbrirDocumentos={setIdDocumentos} />
+            <VistaCerrados talleres={talleres} cerrados={cerrados} busqueda={busqueda} onReabrir={alReabrir} onBorrar={alBorrarCerrado} onCambiarFecha={alCambiarFechaCierre} onAbrirDocumentos={setIdDocumentos} />
           ) : talleres.length === 0 ? (
             <View style={estilos.vacioCaja}>
               <Ionicons name="car-outline" size={48} color={colores.textoSecundario} />
