@@ -34,6 +34,7 @@ export async function elegirArchivo(): Promise<string | null> {
 export interface ArchivoBinario {
   nombre: string; // Nombre del archivo.
   bytes: Uint8Array; // Contenido.
+  modificado?: string; // Día en que se modificó por última vez (AAAA-MM-DD), si se sabe.
 }
 
 // En la app nativa no hay selector de archivos (devuelve siempre null).

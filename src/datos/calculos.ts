@@ -336,7 +336,7 @@ export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda
   if (!buscado) return true;
   // Todo el texto del coche junto, sin espacios.
   const texto = normalizar(
-    [...(coche.siniestros ?? []), coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, taller?.telefono].join(' '),
+    [...(coche.siniestros ?? []), coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, coche.nombreTaller, taller?.telefono].join(' '),
   ).replace(/\s/g, '');
   // Coincide si contiene lo buscado.
   return texto.includes(buscado);
@@ -401,12 +401,16 @@ export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: s
     .sort(compararPorEntrada);
 }
 
-// Coches cerrados que coinciden con la búsqueda, del cerrado más reciente al más antiguo.
+// Coches cerrados que coinciden con la búsqueda, del cerrado más reciente al más antiguo (los sin fecha de cierre, al final).
 export function ordenarCerrados(cerrados: Coche[], talleres: Taller[], busqueda: string): Coche[] {
   const porId = new Map(talleres.map((taller) => [taller.id, taller]));
   return cerrados
     .filter((coche) => cocheCoincide(coche, porId.get(coche.tallerId), busqueda))
-    .sort((a, b) => (b.fechaCierre ?? '').localeCompare(a.fechaCierre ?? ''));
+    .sort((a, b) => {
+      // Sin fecha de cierre, al final (entre ellos, el de copia más reciente primero).
+      if (!a.fechaCierre !== !b.fechaCierre) return a.fechaCierre ? -1 : 1;
+      return (b.fechaCierre || b.cierreAproximado || '').localeCompare(a.fechaCierre || a.cierreAproximado || '');
+    });
 }
 
 // -----------------------------------------------------------------------------

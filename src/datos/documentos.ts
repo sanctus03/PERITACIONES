@@ -262,7 +262,7 @@ export async function abrirDocumento(doc: Documento): Promise<void> {
   const ventana = window.open('', '_blank');
   try {
     const blob = await almacenBlobs()?.leer(doc.id);
-    if (!blob) throw new Error('El archivo ya no está en este navegador.');
+    if (!blob) throw new Error('Archivo no disponible: no está guardado en este navegador.');
     const direccion = URL.createObjectURL(blob);
     if (ventana) ventana.location.href = direccion;
     else descargarDireccion(direccion, doc.nombre, false);
@@ -277,7 +277,7 @@ export async function abrirDocumento(doc: Documento): Promise<void> {
 // Descarga un documento con su nombre.
 export async function descargarDocumento(doc: Documento): Promise<void> {
   const blob = await almacenBlobs()?.leer(doc.id);
-  if (!blob) throw new Error('El archivo ya no está en este navegador.');
+  if (!blob) throw new Error('Archivo no disponible: no está guardado en este navegador.');
   const direccion = URL.createObjectURL(blob);
   descargarDireccion(direccion, doc.nombre, true);
   setTimeout(() => URL.revokeObjectURL(direccion), 10000);

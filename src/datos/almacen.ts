@@ -28,6 +28,8 @@ import { emparejarTaller, crearId, extraerSiniestrosDeObservaciones, fechaIso, h
 import type { Coche, Datos, Documento, Taller } from './tipos';
 // Archivos de los documentos adjuntos (IndexedDB).
 import { almacenBlobs, idsDocumentos } from './documentos';
+// Recuperar cerrados de una copia antigua.
+import { planificarRecuperacion } from './recuperar';
 
 // Nombre con el que se guardan los datos. NO CAMBIAR.
 export const NOMBRE_ALMACEN = 'coches-para-cerrar-datos';
@@ -78,6 +80,11 @@ interface Almacen extends Omit<Datos, 'cerrados'> {
   vaciarCerrados: () => Coche[];
   // Vuelve a poner coches en «Cerrados» (deshacer de borrarCerrado, vaciarCerrados y reabrirCoche).
   restaurarCerrados: (coches: Coche[]) => void;
+  // Pasa a «Cerrados» los coches de una copia o Excel antiguo que no están en la lista ni en «Cerrados» (ver planificarRecuperacion).
+  // No toca nada más ni crea talleres. Devuelve cuántos añadió y sus ids (para poder deshacer con quitarCerrados).
+  recuperarCerradosDe: (datos: Datos, fechaOrigen?: string) => { anadidos: number; ids: string[] };
+  // Quita de «Cerrados» los coches con esos ids (deshacer de recuperarCerradosDe).
+  quitarCerrados: (ids: string[]) => void;
   // Borra el taller y todos sus coches. Devuelve ambos para poder deshacer.
   borrarTallerConCoches: (id: string) => { taller: Taller; coches: Coche[] };
   // Borra todos los talleres y coches. Devuelve lo que había (foto) para poder deshacer.
@@ -337,8 +344,21 @@ export const useAlmacen = create<Almacen>()(
       },
 
       restaurarCoche: (coche) => {
-        // Sin la fecha de cierre (si venía de «Cerrados»).
-        const { fechaCierre: _cierre, ...abierto } = coche;
+        // Sin la fecha de cierre ni las marcas de recuperado (si venía de «Cerrados»).
+        const { fechaCierre: _cierre, cierreAproximado: _aprox, nombreTaller, ...abierto } = coche;
+        // Un cerrado recuperado puede no tener taller: se usa el actual con ese nombre, o se crea (un coche de la lista siempre tiene taller).
+        if (!abierto.tallerId || nombreTaller !== undefined) {
+          const talleres = get().talleres;
+          if (!talleres.some((t) => t.id === abierto.tallerId)) {
+            const nombre = (nombreTaller ?? '').trim().replace(/\s+/g, ' ').toUpperCase() || 'SIN TALLER';
+            const existente = talleres.find((t) => normalizar(t.nombre) === normalizar(nombre));
+            if (existente) abierto.tallerId = existente.id;
+            else {
+              abierto.tallerId = crearId('t');
+              set((estado) => ({ talleres: [...estado.talleres, { id: abierto.tallerId, nombre, telefono: '' }] }));
+            }
+          }
+        }
         set((estado) => ({ coches: [...estado.coches.filter((c) => c.id !== coche.id), abierto], cerrados: estado.cerrados.filter((c) => c.id !== coche.id) }));
       },
 
@@ -375,6 +395,17 @@ export const useAlmacen = create<Almacen>()(
           coches: estado.coches.filter((c) => !ids.has(c.id)),
           cerrados: [...lista, ...estado.cerrados.filter((c) => !ids.has(c.id))],
         }));
+      },
+
+      recuperarCerradosDe: (datos, fechaOrigen) => {
+        const nuevos = planificarRecuperacion({ talleres: get().talleres, coches: get().coches, cerrados: get().cerrados }, datos, fechaOrigen);
+        if (nuevos.length) set((estado) => ({ cerrados: [...estado.cerrados, ...nuevos] }));
+        return { anadidos: nuevos.length, ids: nuevos.map((c) => c.id) };
+      },
+
+      quitarCerrados: (ids) => {
+        const quitar = new Set(ids);
+        set((estado) => ({ cerrados: estado.cerrados.filter((c) => !quitar.has(c.id)) }));
       },
 
       reemplazarTodo: (datos) => set({ talleres: datos.talleres, coches: datos.coches, cerrados: datos.cerrados ?? [] }),
