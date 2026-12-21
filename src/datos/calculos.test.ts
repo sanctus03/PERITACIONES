@@ -1,6 +1,5 @@
 // Pruebas de los cálculos (fechas, avisos, orden y búsqueda). Siempre con fecha de referencia explícita.
 import {
-  agruparPorTaller,
   avisoCoche,
   calcularTotales,
   diasDesdeBase,
@@ -15,7 +14,9 @@ import {
   leerSiniestros,
   limpiarMatricula,
   normalizar,
-  ordenarPorFecha,
+  ordenarCoches,
+  leerOrdenGuardado,
+  ORDEN_INICIAL,
   textoDiasExactos,
   unirSiniestros,
   cocheCoincide,
@@ -76,32 +77,68 @@ describe('avisos', () => {
   });
 });
 
-describe('agruparPorTaller', () => {
+describe('ordenarCoches', () => {
+  // Talleres: ÁLAMO (b), BRASINCA (a, en excedencia), ZETA (c).
+  const tal: Taller[] = [talleres[0], { ...talleres[1], excedencia: true }, talleres[2]];
+  const ids = (l: Coche[]) => l.map((c) => c.id);
   const lista = [
-    coche('1', 'a', { fechaEntrada: '2026-12-05', modelo: 'B' }),
-    coche('2', 'a', { fechaEntrada: '', modelo: 'A' }),
-    coche('3', 'a', { fechaEntrada: '2026-12-01', modelo: 'C' }),
-    coche('4', 'b', { matricula: '7318HRM' }),
+    coche('1', 'a', { fechaEntrada: '2026-12-05', modelo: 'Óscar B', matricula: '2222BBB', siniestros: ['300'], taxiDiaLibre: 'LUNES' }),
+    coche('2', 'b', { fechaEntrada: '', modelo: 'Ñu', matricula: '', siniestros: [], pendienteTaller: true }),
+    coche('3', 'b', { fechaEntrada: '2026-12-01', modelo: 'Abeja', matricula: '1111AAA', siniestros: ['25-10'], fechaCita: 'LUNES 04-12' }),
+    coche('4', 'c', { fechaEntrada: '2026-11-20', modelo: 'ñandú', matricula: '3333CCC', siniestros: ['100'], fechaCita: 'PENDIENTE' }),
   ];
-  it('ordena talleres A-Z sin acentos y coches por entrada, sin fecha al final', () => {
-    const grupos = agruparPorTaller(talleres, lista, '', false);
-    expect(grupos.map((g) => g.taller.nombre)).toEqual(['ÁLAMO', 'BRASINCA']);
-    expect(grupos[1].coches.map((c) => c.id)).toEqual(['3', '1', '2']);
+  it('por taller A–Z sin acentos, desempatando por entrada (sin fecha al final)', () => {
+    expect(ids(ordenarCoches(lista, tal, 'taller', 'asc', REF))).toEqual(['3', '2', '1', '4']);
+    // Descendente invierte los talleres, pero dentro de cada uno sigue por entrada.
+    expect(ids(ordenarCoches(lista, tal, 'taller', 'desc', REF))).toEqual(['4', '1', '3', '2']);
   });
-  it('muestra los talleres vacíos si se pide', () => {
-    expect(agruparPorTaller(talleres, lista, '', true).map((g) => g.taller.id)).toEqual(['b', 'a', 'c']);
+  it('por modelo sin acentos (Ñ después de la N, Ó con la O)', () => {
+    expect(ids(ordenarCoches(lista, tal, 'modelo', 'asc', REF))).toEqual(['3', '4', '2', '1']);
+    expect(ids(ordenarCoches(lista, tal, 'modelo', 'desc', REF))).toEqual(['1', '2', '4', '3']);
   });
-  it('busca por matrícula y por nombre de taller', () => {
-    expect(agruparPorTaller(talleres, lista, '7318 hrm', false).map((g) => g.taller.id)).toEqual(['b']);
-    const porNombre = agruparPorTaller(talleres, lista, 'zeta', true);
-    expect(porNombre.map((g) => g.taller.id)).toEqual(['c']);
+  it('por matrícula: la vacía va siempre al final', () => {
+    expect(ids(ordenarCoches(lista, tal, 'matricula', 'asc', REF))).toEqual(['3', '1', '4', '2']);
+    expect(ids(ordenarCoches(lista, tal, 'matricula', 'desc', REF))).toEqual(['4', '1', '3', '2']);
+  });
+  it('por entrada: sin fecha al final en los dos sentidos', () => {
+    expect(ids(ordenarCoches(lista, tal, 'entrada', 'asc', REF))).toEqual(['4', '3', '1', '2']);
+    expect(ids(ordenarCoches(lista, tal, 'entrada', 'desc', REF))).toEqual(['1', '3', '4', '2']);
+  });
+  it('por cita: lee la fecha escrita y deja al final las que no tienen fecha legible', () => {
+    expect(ids(ordenarCoches(lista, tal, 'cita', 'asc', REF))).toEqual(['3', '2', '1', '4']);
+    expect(ids(ordenarCoches(lista, tal, 'cita', 'desc', REF))).toEqual(['3', '2', '1', '4']);
+  });
+  it('por siniestro: número del primer siniestro, sin siniestro al final', () => {
+    expect(ids(ordenarCoches(lista, tal, 'siniestro', 'asc', REF))).toEqual(['4', '1', '3', '2']);
+    expect(ids(ordenarCoches(lista, tal, 'siniestro', 'desc', REF))).toEqual(['3', '1', '4', '2']);
+  });
+  it('por taxi día libre: vacíos al final', () => {
+    expect(ids(ordenarCoches(lista, tal, 'taxi', 'asc', REF))[0]).toBe('1');
+    expect(ids(ordenarCoches(lista, tal, 'taxi', 'desc', REF))[0]).toBe('1');
+  });
+  it('por aviso: días contados; la excedencia y los sin fecha al final', () => {
+    // 3: cita 04-12 (5 días); 4: entrada 20-11 (19 días); 1 está en excedencia (taller a); 2 sin fecha.
+    expect(ids(ordenarCoches(lista, tal, 'aviso', 'asc', REF))).toEqual(['3', '4', '2', '1']);
+    expect(ids(ordenarCoches(lista, tal, 'aviso', 'desc', REF))).toEqual(['4', '3', '2', '1']);
+  });
+  it('por marca: los marcados primero', () => {
+    expect(ids(ordenarCoches(lista, tal, 'marca', 'asc', REF))[0]).toBe('2');
+  });
+  it('no cambia la lista original', () => {
+    const copia = ids(lista);
+    ordenarCoches(lista, tal, 'modelo', 'desc', REF);
+    expect(ids(lista)).toEqual(copia);
   });
 });
 
-describe('ordenarPorFecha', () => {
-  it('pone los más antiguos primero y los sin fecha al final', () => {
-    const lista = [coche('1', 'a', { fechaEntrada: '2026-12-05' }), coche('2', 'a'), coche('3', 'a', { fechaEntrada: '2026-11-01' })];
-    expect(ordenarPorFecha(lista, talleres, '').map((c) => c.id)).toEqual(['3', '1', '2']);
+describe('leerOrdenGuardado', () => {
+  it('migra las vistas antiguas y no falla con datos raros', () => {
+    expect(leerOrdenGuardado(null)).toEqual(ORDEN_INICIAL);
+    expect(leerOrdenGuardado('{"vista":"taller","ocultarVacios":true}')).toEqual(ORDEN_INICIAL);
+    expect(leerOrdenGuardado('{"vista":"fecha"}')).toEqual({ columna: 'entrada', sentido: 'asc' });
+    expect(leerOrdenGuardado('no es json')).toEqual(ORDEN_INICIAL);
+    expect(leerOrdenGuardado('{"orden":{"columna":"modelo","sentido":"desc"}}')).toEqual({ columna: 'modelo', sentido: 'desc' });
+    expect(leerOrdenGuardado('{"orden":{"columna":"zzz","sentido":"desc"}}')).toEqual(ORDEN_INICIAL);
   });
 });
 
@@ -144,7 +181,7 @@ describe('filtrarPorAviso', () => {
   it('se combina con la búsqueda', () => {
     const talleres: Taller[] = [{ id: 't1', nombre: 'TALLER UNO', telefono: '' }, { id: 't2', nombre: 'TALLER DOS', telefono: '' }];
     const filtrados = filtrarPorAviso(VARIOS, 'semana', REF);
-    expect(ordenarPorFecha(filtrados, talleres, 'DOS').map((c) => c.id)).toEqual(['d']);
+    expect(filtrados.filter((c) => cocheCoincide(c, talleres.find((t) => t.id === c.tallerId), 'DOS')).map((c) => c.id)).toEqual(['d']);
   });
 });
 

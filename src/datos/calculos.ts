@@ -342,63 +342,111 @@ export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda
   return texto.includes(buscado);
 }
 
-// Un grupo de la vista "Por taller": el taller y sus coches.
-export interface GrupoTaller {
-  taller: Taller; // El taller.
-  coches: Coche[]; // Sus coches (ordenados por modelo).
-}
-
 // Orden por fecha de entrada: los más antiguos primero, los que no tienen fecha al final y, a igual fecha, por modelo.
 export function compararPorEntrada(a: Coche, b: Coche): number {
   // '9999' manda al final los que no tienen fecha.
   return (a.fechaEntrada || '9999').localeCompare(b.fechaEntrada || '9999') || compararTexto(a.modelo, b.modelo);
 }
 
-// Agrupa los coches por taller, como la hoja: talleres A–Z y, dentro, coches por fecha de entrada.
-// Con búsqueda, solo salen los talleres con coches que coinciden (o cuyo nombre coincide).
-// Sin búsqueda, los talleres sin coches salen solo si se pide (mostrarVacios).
-export function agruparPorTaller(talleres: Taller[], coches: Coche[], busqueda: string, mostrarVacios: boolean): GrupoTaller[] {
-  // Talleres por id, para encontrarlos rápido.
-  const porId = new Map(talleres.map((taller) => [taller.id, taller]));
-  // Coches de cada taller.
-  const grupos = new Map<string, Coche[]>();
-  // Repartimos los coches que coinciden con la búsqueda.
-  for (const coche of coches) {
-    // Si no coincide, lo saltamos.
-    if (!cocheCoincide(coche, porId.get(coche.tallerId), busqueda)) continue;
-    // Lo añadimos a su taller.
-    grupos.set(coche.tallerId, [...(grupos.get(coche.tallerId) ?? []), coche]);
+// Columnas por las que se puede ordenar la tabla de coches abiertos.
+export type ColumnaOrden = 'siniestro' | 'taller' | 'modelo' | 'matricula' | 'taxi' | 'entrada' | 'cita' | 'aviso' | 'observaciones' | 'marca';
+// Sentido del orden.
+export type SentidoOrden = 'asc' | 'desc';
+// Orden elegido (columna y sentido).
+export interface Orden {
+  columna: ColumnaOrden;
+  sentido: SentidoOrden;
+}
+// Orden por defecto: por taller A–Z (así la tabla se ve agrupada por taller).
+export const ORDEN_INICIAL: Orden = { columna: 'taller', sentido: 'asc' };
+
+// Valor por el que se ordena un coche en una columna: texto o número; null = sin valor (siempre va al final).
+function valorOrden(coche: Coche, taller: Taller | undefined, columna: ColumnaOrden, referencia: Date): string | number | null {
+  // Texto sin acentos; vacío = sin valor.
+  const texto = (t: string | undefined) => normalizar(t) || null;
+  switch (columna) {
+    case 'siniestro': {
+      // Primer siniestro, como número (sin letras ni guiones); si no tiene cifras, sin valor.
+      const cifras = (coche.siniestros?.[0] ?? '').replace(/\D/g, '');
+      return cifras ? Number(cifras) : null;
+    }
+    case 'taller':
+      return texto(taller?.nombre ?? coche.nombreTaller);
+    case 'modelo':
+      return texto(coche.modelo);
+    case 'matricula':
+      return texto(coche.matricula);
+    case 'taxi':
+      return texto(coche.taxiDiaLibre);
+    case 'observaciones':
+      return texto(coche.observaciones);
+    case 'entrada':
+      return leerFechaIso(coche.fechaEntrada) ? coche.fechaEntrada : null;
+    case 'cita':
+      return coche.fechaCita ? leerFechaCita(coche.fechaCita, coche.fechaEntrada, referencia) : null;
+    case 'aviso':
+      // Días contados; en excedencia no se cuentan.
+      return taller?.excedencia ? null : diasDesdeBase(coche, referencia);
+    case 'marca':
+      // Marcados primero (en sentido ascendente).
+      return coche.pendienteTaller ? 0 : 1;
   }
-  // ¿Hay búsqueda?
-  const hayBusqueda = normalizar(busqueda) !== '';
-  // Talleres que se muestran.
-  const resultado: GrupoTaller[] = [];
-  // Recorremos los talleres en orden alfabético.
-  for (const taller of [...talleres].sort((a, b) => compararTexto(a.nombre, b.nombre))) {
-    // Sus coches, por fecha de entrada (los que llevan más tiempo arriba; sin fecha, al final).
-    const lista = (grupos.get(taller.id) ?? []).sort(compararPorEntrada);
-    // ¿Coincide el nombre o el teléfono del taller con lo buscado?
-    const nombreCoincide = hayBusqueda && normalizar(`${taller.nombre} ${taller.telefono}`).replace(/\s/g, '').includes(normalizar(busqueda).replace(/\s/g, ''));
-    // Decidimos si se muestra.
-    if (lista.length > 0 || nombreCoincide || (!hayBusqueda && mostrarVacios)) resultado.push({ taller, coches: lista });
-  }
-  // Coches cuyo taller ya no existe (no debería pasar, pero así nunca se pierden).
-  const huerfanos = [...grupos.entries()].filter(([id]) => !porId.has(id)).flatMap(([, lista]) => lista);
-  // Si hay, los ponemos al final en un grupo propio.
-  if (huerfanos.length > 0) resultado.push({ taller: { id: '', nombre: '(SIN TALLER)', telefono: '' }, coches: huerfanos });
-  // Resultado.
-  return resultado;
 }
 
-// Ordena los coches por fecha de entrada (los más antiguos primero, los que no tienen fecha al final),
-// como la hoja "POR FECHA".
-export function ordenarPorFecha(coches: Coche[], talleres: Taller[], busqueda: string): Coche[] {
+// Compara dos valores del mismo tipo (texto con orden español, o números).
+function compararValores(a: string | number, b: string | number): number {
+  return typeof a === 'number' && typeof b === 'number' ? a - b : compararTexto(String(a), String(b));
+}
+
+// Ordena los coches por una columna. Los coches sin valor en esa columna van siempre al final (en cualquier sentido).
+// A igual valor, desempata por taller A–Z y luego por fecha de entrada (los más antiguos primero, sin fecha al final).
+// No cambia la lista original ni filtra (la búsqueda se aplica antes).
+export function ordenarCoches(coches: Coche[], talleres: Taller[], columna: ColumnaOrden, sentido: SentidoOrden, referencia: Date = hoy()): Coche[] {
   // Talleres por id.
   const porId = new Map(talleres.map((taller) => [taller.id, taller]));
-  // Filtramos y ordenamos.
-  return coches
-    .filter((coche) => cocheCoincide(coche, porId.get(coche.tallerId), busqueda))
-    .sort(compararPorEntrada);
+  // Signo según el sentido.
+  const signo = sentido === 'asc' ? 1 : -1;
+  // Valores calculados una sola vez por coche.
+  const filas = coches.map((coche) => {
+    const taller = porId.get(coche.tallerId);
+    return { coche, valor: valorOrden(coche, taller, columna, referencia), taller: valorOrden(coche, taller, 'taller', referencia) };
+  });
+  // Orden estable.
+  filas.sort((a, b) => {
+    // Sin valor, al final siempre.
+    if (a.valor === null && b.valor !== null) return 1;
+    if (a.valor !== null && b.valor === null) return -1;
+    if (a.valor !== null && b.valor !== null) {
+      const c = compararValores(a.valor, b.valor);
+      if (c !== 0) return c * signo;
+    }
+    // Desempate: taller A–Z (sin taller al final) y fecha de entrada.
+    if (a.taller !== b.taller) {
+      if (a.taller === null) return 1;
+      if (b.taller === null) return -1;
+      const c = compararValores(a.taller, b.taller);
+      if (c !== 0) return c;
+    }
+    return compararPorEntrada(a.coche, b.coche);
+  });
+  return filas.map((f) => f.coche);
+}
+
+const COLUMNAS_VALIDAS: ColumnaOrden[] = ['siniestro', 'taller', 'modelo', 'matricula', 'taxi', 'entrada', 'cita', 'aviso', 'observaciones', 'marca'];
+
+// Lee el orden guardado en las preferencias (de cualquier versión). Las preferencias antiguas traían la vista «taller» o
+// «fecha» (esta última equivale a ordenar por entrada) y no traían orden: se migran sin perder nada. Nunca falla.
+export function leerOrdenGuardado(texto: string | null | undefined): Orden {
+  let p: { vista?: unknown; orden?: { columna?: unknown; sentido?: unknown } } = {};
+  try {
+    const leido: unknown = texto ? JSON.parse(texto) : {};
+    if (leido && typeof leido === 'object') p = leido as typeof p;
+  } catch {
+    // Texto roto: valores por defecto.
+  }
+  const columna = COLUMNAS_VALIDAS.find((c) => c === p.orden?.columna);
+  if (columna) return { columna, sentido: p.orden?.sentido === 'desc' ? 'desc' : 'asc' };
+  return p.vista === 'fecha' ? { columna: 'entrada', sentido: 'asc' } : ORDEN_INICIAL;
 }
 
 // Pone fecha de cierre a un coche cerrado que no la tiene: la que traía (o el antiguo «cierreAproximado», que ya no existe) o, si no, «porDefecto».

@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.0.0 · Una sola tabla de coches con columnas ordenables
+
+*21 de diciembre de 2026*
+
+- **Una única tabla de «Coches»** en lugar de «Por taller» y «Por fecha»: nº de siniestro, taller (con su teléfono y la etiqueta «Excedencia»), modelo, matrícula, taxi día libre, fecha de entrada, fecha de cita, aviso (días contados), observaciones editables, «Conf. cierre» y documentos. «Cerrados» queda como estaba.
+- **Pulsa el título de una columna para ordenar**: una vez de menor a mayor, otra de mayor a menor (▲/▼). Los coches sin valor en esa columna van siempre al final; a igual valor, por taller A–Z y fecha de entrada. Por defecto se ordena por taller, así que sigue viéndose agrupada. El orden elegido se recuerda al reabrir la app.
+- **En el móvil**, una fila «Ordenar por» sobre las fichas elige columna y sentido.
+- **Pulsa el nombre del taller** en una fila para editarlo. En Datos › Talleres hay ahora la lista de todos los talleres (también los que no tienen coches), con teléfono, nº de coches y excedencia; tocar uno abre su formulario. Se quita «Ocultar talleres sin coches».
+- Las preferencias antiguas (vista «Por taller» o «Por fecha») se migran solas.
+
+---
+
 ## 1.9.2 · Fecha de cierre
 
 *21 de diciembre de 2026*

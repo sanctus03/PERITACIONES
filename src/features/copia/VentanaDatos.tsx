@@ -9,12 +9,12 @@
 // Estado.
 import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ComponentProps } from 'react';
 
 // Datos.
 import { useAlmacen } from '@/datos/almacen';
-import { calcularTotales, fechaIso, hoy, idsExcedencia } from '@/datos/calculos';
+import { calcularTotales, compararTexto, fechaIso, hoy, idsExcedencia } from '@/datos/calculos';
 import { crearCopia, crearCsv, crearCsvCerrados, crearCsvTalleres, leerCopiaCompleta, nombreCopia } from '@/datos/copia';
 import { almacenBlobs, aplicarArchivosCopia, base64ABlob, reunirArchivos } from '@/datos/documentos';
 import { planificarRecuperacion } from '@/datos/recuperar';
@@ -78,10 +78,11 @@ interface Props {
   onCerrar: () => void; // Al cerrar.
   onBorrado: (texto: string, deshacer: () => void) => void; // Tras borrar datos (para ofrecer "Deshacer").
   onNuevoTaller: () => void; // Al pulsar "+ Taller nuevo".
+  onEditarTaller: (id: string) => void; // Al pulsar un taller de la lista (abre su formulario).
 }
 
 // Ventana de datos.
-export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Props) {
+export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEditarTaller }: Props) {
   // Colores.
   const { colores } = useTema();
   // Datos y acción de sustituir.
@@ -122,6 +123,11 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
   const elegirPestana = (p: Pestana) => {
     setPestanaEstado(p);
   };
+  // Todos los talleres A–Z con su número de coches abiertos.
+  const listaTalleres = useMemo(
+    () => [...talleres].sort((a, b) => compararTexto(a.nombre, b.nombre)).map((taller) => ({ taller, numero: coches.filter((c) => c.tallerId === taller.id).length })),
+    [talleres, coches],
+  );
   // Resumen de coches y talleres.
   const enExcedencia = useMemo(() => idsExcedencia(talleres), [talleres]);
   const totales = useMemo(() => calcularTotales(coches, undefined, enExcedencia), [coches, enExcedencia]);
@@ -381,6 +387,36 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller }: Pr
           <TarjetaAccion titulo="Exportar talleres (CSV)" descripcion="Tu lista de talleres para Excel" icono="share-outline" color={colores.aviso} fondoIcono={colores.avisoSuave} onPress={exportarTalleres} />
         </View>
       ) : null}
+      {/* Todos los talleres (también los que no tienen coches), A–Z; tocar uno abre su formulario. */}
+      {pestana === 'talleres' && talleres.length > 0 ? (
+        <View style={[estilos.listaTalleres, { backgroundColor: colores.relleno }]}>
+          <ScrollView nestedScrollEnabled style={estilos.listaTalleresScroll}>
+            {listaTalleres.map(({ taller, numero }) => (
+              <Pressable
+                key={taller.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Editar taller ${taller.nombre}, ${numero} ${numero === 1 ? 'coche' : 'coches'}${taller.excedencia ? ', Excedencia' : ''}`}
+                onPress={() => onEditarTaller(taller.id)}
+                style={({ pressed }) => [estilos.filaTaller, { borderTopColor: colores.separador, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <View style={estilos.tarjetaTextos}>
+                  <Text style={[estilos.tarjetaTitulo, { color: colores.texto }]} numberOfLines={1}>{taller.nombre}</Text>
+                  {taller.telefono ? <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>{taller.telefono}</Text> : null}
+                </View>
+                {taller.excedencia ? (
+                  <View style={[estilos.etiquetaTaller, { backgroundColor: colores.tarjeta }]}>
+                    <Text style={[estilos.pequeno, { color: colores.textoSecundario, fontWeight: '700' }]}>Excedencia</Text>
+                  </View>
+                ) : null}
+                <View style={[estilos.etiquetaTaller, { backgroundColor: colores.primario }]}>
+                  <Text style={[estilos.pequeno, { color: colores.sobrePrimario, fontWeight: '700' }]}>{numero}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colores.textoSecundario} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {pestana === 'coches' ? (
         <>
@@ -426,6 +462,10 @@ const estilos = StyleSheet.create({
   botones: { gap: ESPACIO.s },
   pestanas: { flexDirection: 'row', borderRadius: RADIO.m, padding: ESPACIO.xs, gap: ESPACIO.xs },
   pestana: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: ESPACIO.s, paddingHorizontal: ESPACIO.xs, borderRadius: RADIO.s, minHeight: 56 },
+  listaTalleres: { borderRadius: RADIO.m, overflow: 'hidden' },
+  listaTalleresScroll: { maxHeight: 320 },
+  filaTaller: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s, minHeight: 52, paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  etiquetaTaller: { minWidth: 24, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2, alignItems: 'center' },
   pestanaTexto: { fontSize: 12, fontWeight: '600' },
   resumen: { fontSize: 16, fontWeight: '600' },
   vistaPrevia: { gap: ESPACIO.s, padding: ESPACIO.m, borderRadius: RADIO.m },
