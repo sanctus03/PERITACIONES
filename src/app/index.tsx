@@ -186,8 +186,10 @@ export default function Pantalla() {
   // Talleres en excedencia: sus coches no cuentan el tiempo ni dan aviso.
   const enExcedencia = useMemo(() => idsExcedencia(talleres), [talleres]);
   const totales = useMemo(() => calcularTotales(coches, undefined, enExcedencia), [coches, enExcedencia]);
-  // Coches de la pantalla «Avisos» (14 días o más).
-  const numAvisos = totales.quincena + totales.mes;
+  // Coches de la pantalla «Avisos» (1 semana o más).
+  const numAvisos = totales.semana + totales.quincena + totales.mes;
+  // Color de su insignia: el del nivel más grave que tenga algún coche.
+  const colorAvisos = totales.mes > 0 ? colores.grave : totales.quincena > 0 ? colores.quincena : colores.aviso;
   // Coches que pasan el filtro por aviso (el buscador se aplica después, dentro de las vistas).
   const cochesVisibles = useMemo(() => filtrarPorAviso(coches, filtro, undefined, enExcedencia), [coches, filtro, enExcedencia]);
   // Tocar una ficha activa su filtro; tocarla otra vez lo quita.
@@ -441,9 +443,9 @@ export default function Pantalla() {
               {(['coches', 'taller', 'avisos', 'cerrados'] as const).map((opcion) => {
                 const elegida = vista === opcion;
                 const texto = opcion === 'coches' ? `Coches (${coches.length})` : opcion === 'taller' ? 'Por taller' : opcion === 'avisos' ? `Avisos (${numAvisos})` : `Cerrados (${cerrados.length})`;
-                // Con coches avisados, «Avisos» destaca: su número va en una insignia roja.
+                // Con coches avisados, «Avisos» destaca: su número va en una insignia del color del aviso más grave.
                 const insignia = opcion === 'avisos' && numAvisos > 0;
-                const estiloTexto = { color: elegida ? colores.primario : insignia ? colores.grave : colores.texto, fontWeight: elegida || insignia ? '700' : '500', fontSize: estrecho ? 12 : movil ? 13 : 15 } as const;
+                const estiloTexto = { color: elegida ? colores.primario : insignia ? colorAvisos : colores.texto, fontWeight: elegida || insignia ? '700' : '500', fontSize: estrecho ? 12 : movil ? 13 : 15 } as const;
                 return (
                   <Pressable
                     key={opcion}
@@ -461,7 +463,7 @@ export default function Pantalla() {
                       {insignia ? 'Avisos' : texto}
                     </Text>
                     {insignia ? (
-                      <View style={[estilos.insignia, { backgroundColor: colores.grave }]}>
+                      <View style={[estilos.insignia, { backgroundColor: colorAvisos }]}>
                         <Text style={[estilos.textoInsignia, { color: colores.sobrePrimario }]}>{numAvisos}</Text>
                       </View>
                     ) : null}

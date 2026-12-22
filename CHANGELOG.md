@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.2.1 · Avisos de 1 semana y separación por días
+
+*22 de diciembre de 2026*
+
+- La pantalla **Avisos** incluye también los coches de **+1 semana** (7 a 13 días, en naranja), además de «+1 mes» y «+14 días». Cada coche sale solo en su apartado más alto, y cada apartado indica su rango de días y cuántos coches tiene.
+- Dentro de cada apartado, los coches van **separados por número de días** («23 días · 2 coches»), de más a menos.
+- El número de «Avisos» suma los tres apartados; su insignia toma el color del aviso más grave.
+
+---
+
 ## 2.2.0 · Aviso a los 14 días
 
 *22 de diciembre de 2026*

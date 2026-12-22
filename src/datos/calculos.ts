@@ -585,12 +585,19 @@ export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia
   return coches.filter((coche) => avisoCoche(coche, referencia, enExcedencia.has(coche.tallerId)) === filtro);
 }
 
-// Los coches de la pantalla «Avisos»: los que han llegado a los 14 días, repartidos en «+1 mes» y «+14 días», cada
-// lista por días de más a menos. Quedan fuera los de talleres en excedencia, las citas futuras, los de solo 1 semana y
-// los que no tienen ninguna fecha. Los marcados «conf. cierre» siguen saliendo (aún están abiertos).
-export function cochesConAvisoLargo(coches: Coche[], talleres: Taller[], referencia: Date = hoy()): { mes: Coche[]; quincena: Coche[] } {
+// Coches de la pantalla «Avisos» repartidos en sus tres niveles.
+export interface CochesConAviso {
+  mes: Coche[]; // 1 mes o más.
+  quincena: Coche[]; // De 14 días hasta antes del mes.
+  semana: Coche[]; // De 7 a 13 días.
+}
+
+// Los coches de la pantalla «Avisos»: cada uno sale solo en su nivel más alto («+1 mes», «+14 días» o «+1 semana»),
+// cada lista por días de más a menos. Quedan fuera los de talleres en excedencia, las citas futuras, los de menos de
+// 7 días y los que no tienen ninguna fecha. Los marcados «conf. cierre» siguen saliendo (aún están abiertos).
+export function cochesConAviso(coches: Coche[], talleres: Taller[], referencia: Date = hoy()): CochesConAviso {
   const enExcedencia = idsExcedencia(talleres);
-  const de = (aviso: 'mes' | 'quincena') =>
+  const de = (aviso: keyof CochesConAviso) =>
     ordenarCoches(
       coches.filter((c) => avisoCoche(c, referencia, enExcedencia.has(c.tallerId)) === aviso),
       talleres,
@@ -598,7 +605,30 @@ export function cochesConAvisoLargo(coches: Coche[], talleres: Taller[], referen
       'desc',
       referencia,
     );
-  return { mes: de('mes'), quincena: de('quincena') };
+  return { mes: de('mes'), quincena: de('quincena'), semana: de('semana') };
+}
+
+// Los coches que llevan exactamente los mismos días.
+export interface GrupoDias {
+  dias: number; // Días contados (desde la cita o la entrada).
+  coches: Coche[]; // Coches con esos días.
+}
+
+// Separa una lista de coches por número exacto de días, de más a menos; dentro de cada número se respeta el orden
+// recibido. No salen los de talleres en excedencia, las citas futuras ni los que no tienen ninguna fecha.
+export function agruparPorDias(coches: Coche[], referencia: Date = hoy(), enExcedencia: ReadonlySet<string> = new Set()): GrupoDias[] {
+  // Coches de cada número de días.
+  const grupos = new Map<number, Coche[]>();
+  for (const coche of coches) {
+    // En excedencia no se cuentan los días.
+    if (enExcedencia.has(coche.tallerId)) continue;
+    const dias = diasDesdeBase(coche, referencia);
+    // Sin fecha o con la cita aún por llegar.
+    if (dias === null || dias < 0) continue;
+    grupos.set(dias, [...(grupos.get(dias) ?? []), coche]);
+  }
+  // De más a menos días.
+  return [...grupos.entries()].sort(([a], [b]) => b - a).map(([dias, lista]) => ({ dias, coches: lista }));
 }
 
 // Busca otro coche con la misma matrícula (para avisar de repetidos al apuntar).

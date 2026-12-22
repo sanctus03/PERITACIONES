@@ -22,7 +22,8 @@ import {
   textoDiasExactos,
   unirSiniestros,
   cocheCoincide,
-  cochesConAvisoLargo,
+  cochesConAviso,
+  agruparPorDias,
   ordenarCerrados,
   palabrasDeTaller,
 } from './calculos';
@@ -256,7 +257,7 @@ describe('aviso a los 14 días', () => {
   });
 });
 
-describe('cochesConAvisoLargo', () => {
+describe('cochesConAviso', () => {
   // Referencia: 9-12-2026.
   const conExcedencia: Taller[] = [...talleres, { id: 'x', nombre: 'PARADO', telefono: '', excedencia: true }];
   const lista = [
@@ -272,13 +273,55 @@ describe('cochesConAvisoLargo', () => {
     coche('marcado', 'a', { fechaEntrada: '2026-11-24', pendienteTaller: true }),
   ];
 
-  it('reparte en mes y quincena, de más a menos días, contando desde la cita si la hay', () => {
-    const { mes, quincena } = cochesConAvisoLargo(lista, conExcedencia, REF);
+  it('reparte en los tres niveles, cada coche en uno solo, de más a menos días y desde la cita si la hay', () => {
+    const { mes, quincena, semana } = cochesConAviso(lista, conExcedencia, REF);
     expect(mes.map((c) => c.id)).toEqual(['m90', 'm40']);
     expect(quincena.map((c) => c.id)).toEqual(['q20', 'cita-pasada', 'marcado', 'q14']);
+    expect(semana.map((c) => c.id)).toEqual(['semana']);
   });
-  it('sin coches, las dos listas vacías', () => {
-    expect(cochesConAvisoLargo([], conExcedencia, REF)).toEqual({ mes: [], quincena: [] });
+  it('respeta los límites de 6, 7, 13 y 14 días y de 1 mes', () => {
+    const limites = [
+      coche('6', 'a', { fechaEntrada: '2026-12-03' }),
+      coche('7', 'a', { fechaEntrada: '2026-12-02' }),
+      coche('13', 'a', { fechaEntrada: '2026-11-26' }),
+      coche('14', 'a', { fechaEntrada: '2026-11-25' }),
+      coche('casi-mes', 'a', { fechaEntrada: '2026-11-10' }),
+      coche('mes', 'a', { fechaEntrada: '2026-11-09' }),
+    ];
+    const { mes, quincena, semana } = cochesConAviso(limites, conExcedencia, REF);
+    expect(mes.map((c) => c.id)).toEqual(['mes']);
+    expect(quincena.map((c) => c.id)).toEqual(['casi-mes', '14']);
+    expect(semana.map((c) => c.id)).toEqual(['13', '7']);
+    // El número del selector es la suma de los tres niveles.
+    const totales = calcularTotales(limites, REF);
+    expect(totales.mes + totales.quincena + totales.semana).toBe(mes.length + quincena.length + semana.length);
+  });
+  it('sin coches, las tres listas vacías', () => {
+    expect(cochesConAviso([], conExcedencia, REF)).toEqual({ mes: [], quincena: [], semana: [] });
+  });
+});
+
+describe('agruparPorDias', () => {
+  // Referencia: 9-12-2026.
+  const lista = [
+    coche('8a', 'a', { fechaEntrada: '2026-12-01' }),
+    coche('23', 'a', { fechaEntrada: '2026-11-16' }),
+    coche('8b', 'b', { fechaEntrada: '2026-12-01' }),
+    coche('8cita', 'a', { fechaEntrada: '2026-10-01', fechaCita: '01-12' }),
+    coche('cita-futura', 'a', { fechaEntrada: '2026-10-01', fechaCita: '20-12' }),
+    coche('excedencia', 'x', { fechaEntrada: '2026-09-01' }),
+    coche('sin-fecha', 'a'),
+  ];
+
+  it('separa por número exacto de días, de más a menos, sin excedencia, citas futuras ni sin fecha', () => {
+    const grupos = agruparPorDias(lista, REF, new Set(['x']));
+    expect(grupos.map((g) => [g.dias, g.coches.map((c) => c.id)])).toEqual([
+      [23, ['23']],
+      [8, ['8a', '8b', '8cita']],
+    ]);
+  });
+  it('sin coches, sin grupos', () => {
+    expect(agruparPorDias([], REF)).toEqual([]);
   });
 });
 
