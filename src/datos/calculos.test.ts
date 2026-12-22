@@ -22,6 +22,7 @@ import {
   textoDiasExactos,
   unirSiniestros,
   cocheCoincide,
+  cochesConAvisoLargo,
   ordenarCerrados,
   palabrasDeTaller,
 } from './calculos';
@@ -74,7 +75,7 @@ describe('avisos', () => {
     expect(avisoCoche({ fechaEntrada: '2026-12-03' }, REF)).toBeNull(); // 6 días.
     expect(avisoCoche({ fechaEntrada: '2026-12-02' }, REF)).toBe('semana'); // 7 días.
     expect(avisoCoche({ fechaEntrada: '2026-11-09' }, REF)).toBe('mes'); // Un mes exacto.
-    expect(avisoCoche({ fechaEntrada: '2026-11-10' }, REF)).toBe('semana');
+    expect(avisoCoche({ fechaEntrada: '2026-11-10' }, REF)).toBe('quincena'); // 29 días: aún no llega al mes.
     expect(avisoCoche({ fechaEntrada: '' }, REF)).toBe('sin-fecha');
   });
 });
@@ -197,10 +198,10 @@ const VARIOS: Coche[] = [
 
 describe('calcularTotales', () => {
   it('cuenta coches, avisos y talleres con coches', () => {
-    expect(calcularTotales(VARIOS, REF)).toEqual({ coches: 5, semana: 2, mes: 1, sinFecha: 1, esperaTaller: 0, talleres: 3 });
+    expect(calcularTotales(VARIOS, REF)).toEqual({ coches: 5, semana: 2, quincena: 0, mes: 1, sinFecha: 1, esperaTaller: 0, talleres: 3 });
   });
   it('sin coches todo es cero', () => {
-    expect(calcularTotales([], REF)).toEqual({ coches: 0, semana: 0, mes: 0, sinFecha: 0, esperaTaller: 0, talleres: 0 });
+    expect(calcularTotales([], REF)).toEqual({ coches: 0, semana: 0, quincena: 0, mes: 0, sinFecha: 0, esperaTaller: 0, talleres: 0 });
   });
 });
 
@@ -226,6 +227,58 @@ describe('filtrarPorAviso', () => {
     const talleres: Taller[] = [{ id: 't1', nombre: 'TALLER UNO', telefono: '' }, { id: 't2', nombre: 'TALLER DOS', telefono: '' }];
     const filtrados = filtrarPorAviso(VARIOS, 'semana', REF);
     expect(filtrados.filter((c) => cocheCoincide(c, talleres.find((t) => t.id === c.tallerId), 'DOS')).map((c) => c.id)).toEqual(['d']);
+  });
+});
+
+describe('aviso a los 14 días', () => {
+  // Referencia: 9-12-2026.
+  const lista = [
+    coche('6', 't1', { fechaEntrada: '2026-12-03' }),
+    coche('7', 't1', { fechaEntrada: '2026-12-02' }),
+    coche('13', 't1', { fechaEntrada: '2026-11-26' }),
+    coche('14', 't1', { fechaEntrada: '2026-11-25' }),
+    coche('casi-mes', 't1', { fechaEntrada: '2026-11-10' }),
+    coche('mes', 't1', { fechaEntrada: '2026-11-09' }),
+    coche('cita', 't1', { fechaEntrada: '2026-10-01', fechaCita: '25-11' }),
+  ];
+
+  it('respeta los límites de 6, 7, 13 y 14 días y de 1 mes, también desde la cita', () => {
+    expect(lista.map((c) => avisoCoche(c, REF))).toEqual([null, 'semana', 'semana', 'quincena', 'quincena', 'mes', 'quincena']);
+  });
+  it('en excedencia no hay aviso', () => {
+    expect(avisoCoche(lista[3], REF, true)).toBeNull();
+    expect(calcularTotales(lista, REF, new Set(['t1'])).quincena).toBe(0);
+  });
+  it('totales y filtro: cada tramo cuenta solo lo suyo', () => {
+    expect(calcularTotales(lista, REF)).toMatchObject({ semana: 2, quincena: 3, mes: 1 });
+    expect(filtrarPorAviso(lista, 'quincena', REF).map((c) => c.id)).toEqual(['14', 'casi-mes', 'cita']);
+    expect(filtrarPorAviso(lista, 'semana', REF).map((c) => c.id)).toEqual(['7', '13']);
+  });
+});
+
+describe('cochesConAvisoLargo', () => {
+  // Referencia: 9-12-2026.
+  const conExcedencia: Taller[] = [...talleres, { id: 'x', nombre: 'PARADO', telefono: '', excedencia: true }];
+  const lista = [
+    coche('semana', 'a', { fechaEntrada: '2026-11-30' }),
+    coche('q14', 'a', { fechaEntrada: '2026-11-25' }),
+    coche('q20', 'b', { fechaEntrada: '2026-11-19' }),
+    coche('m40', 'a', { fechaEntrada: '2026-10-30' }),
+    coche('m90', 'c', { fechaEntrada: '2026-09-10' }),
+    coche('cita-futura', 'a', { fechaEntrada: '2026-10-01', fechaCita: '20-12' }),
+    coche('cita-pasada', 'a', { fechaEntrada: '2026-10-01', fechaCita: '23-11' }),
+    coche('excedencia', 'x', { fechaEntrada: '2026-09-01' }),
+    coche('sin-fecha', 'a'),
+    coche('marcado', 'a', { fechaEntrada: '2026-11-24', pendienteTaller: true }),
+  ];
+
+  it('reparte en mes y quincena, de más a menos días, contando desde la cita si la hay', () => {
+    const { mes, quincena } = cochesConAvisoLargo(lista, conExcedencia, REF);
+    expect(mes.map((c) => c.id)).toEqual(['m90', 'm40']);
+    expect(quincena.map((c) => c.id)).toEqual(['q20', 'cita-pasada', 'marcado', 'q14']);
+  });
+  it('sin coches, las dos listas vacías', () => {
+    expect(cochesConAvisoLargo([], conExcedencia, REF)).toEqual({ mes: [], quincena: [] });
   });
 });
 

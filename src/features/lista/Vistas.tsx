@@ -46,7 +46,7 @@ function Vacio({ busqueda, filtro }: { busqueda: string; filtro: FiltroAviso }) 
     : filtro
       ? filtro === 'taller'
         ? 'Ningún coche marcado como conf. cierre.'
-        : `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : '1 mes'}. ¡Todo al día!`
+        : `Ningún coche con aviso de ${filtro === 'semana' ? '1 semana' : filtro === 'quincena' ? '14 días' : '1 mes'}. ¡Todo al día!`
       : 'Aún no hay coches. Pulsa «+ Coche» para apuntar el primero.';
   // Dibujo.
   return (

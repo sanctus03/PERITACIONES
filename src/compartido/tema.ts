@@ -4,7 +4,7 @@
 // Colores, espacios y tamaños de letra de toda la app. Hay dos paletas con los
 // mismos nombres (clara y oscura) y la app usa la del sistema del dispositivo.
 // Estilo sobrio, tipo Ajustes del iPhone: fondo gris claro, tarjetas blancas,
-// un solo color de marca (azul) y naranja/rojo solo para los avisos.
+// un solo color de marca (azul) y naranja/rojo anaranjado/rojo solo para los avisos.
 //
 // Cómo se usa: const { colores } = useTema();
 // =============================================================================
@@ -25,6 +25,8 @@ export interface Colores {
   sobrePrimario: string; // Texto encima del color de la marca.
   aviso: string; // Naranja: pasada 1 semana.
   avisoSuave: string; // Fondo del aviso naranja.
+  quincena: string; // Naranja rojizo: 14 días o más.
+  quincenaSuave: string; // Fondo del aviso de 14 días.
   grave: string; // Rojo: pasado 1 mes, sin fecha, borrar.
   graveSuave: string; // Fondo del aviso rojo.
   cierre: string; // Amarillo (texto, icono y borde): coche marcado «conf. cierre».
@@ -47,6 +49,8 @@ const CLARO: Colores = {
   sobrePrimario: '#FFFFFF',
   aviso: '#B95500',
   avisoSuave: '#FFF0E0',
+  quincena: '#D84315',
+  quincenaSuave: '#FDEBE4',
   grave: '#C62828',
   graveSuave: '#FDE8E8',
   cierre: '#8A6D00',
@@ -69,6 +73,8 @@ const OSCURO: Colores = {
   sobrePrimario: '#06172B',
   aviso: '#FFA24D',
   avisoSuave: '#3A2410',
+  quincena: '#FF8A50',
+  quincenaSuave: '#3D1E12',
   grave: '#FF6B6B',
   graveSuave: '#3D1717',
   cierre: '#FFD84D',

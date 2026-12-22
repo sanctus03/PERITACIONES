@@ -17,22 +17,28 @@ import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoD
 // Tipos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
-import { ESPACIO, useTema } from '@/compartido/tema';
+import { ESPACIO, useTema, type Colores } from '@/compartido/tema';
 // Documentos adjuntos.
 import { puedeAdjuntar } from '@/datos/documentos';
 
-// Pastilla de aviso (naranja para la semana, roja para el mes y para "sin fecha").
+// Color (y fondo suave) de cada aviso: naranja la semana, naranja rojizo los 14 días, rojo el mes y "sin fecha".
+function coloresAviso(aviso: NonNullable<Aviso>, colores: Colores): { color: string; suave: string } {
+  if (aviso === 'semana') return { color: colores.aviso, suave: colores.avisoSuave };
+  if (aviso === 'quincena') return { color: colores.quincena, suave: colores.quincenaSuave };
+  return { color: colores.grave, suave: colores.graveSuave };
+}
+
+// Pastilla de aviso con su color.
 export function PastillaAviso({ aviso }: { aviso: Aviso }) {
   // Colores.
   const { colores } = useTema();
   // Sin aviso, nada.
   if (!aviso) return null;
-  // ¿Grave?
-  const grave = aviso !== 'semana';
+  const { color, suave } = coloresAviso(aviso, colores);
   // Dibujo.
   return (
-    <View style={[estilos.pastilla, { backgroundColor: grave ? colores.graveSuave : colores.avisoSuave }]}>
-      <Text style={[estilos.textoPastilla, { color: grave ? colores.grave : colores.aviso }]}>⚠ {TEXTO_AVISO[aviso]}</Text>
+    <View style={[estilos.pastilla, { backgroundColor: suave }]}>
+      <Text style={[estilos.textoPastilla, { color }]}>⚠ {TEXTO_AVISO[aviso]}</Text>
     </View>
   );
 }
@@ -248,8 +254,8 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
   const dias = diasDesdeBase(coche);
   const origen = fechaBase(coche).origen;
   const aviso = avisoCoche(coche, undefined, excedencia);
-  // Color de los días exactos (columna «Aviso»): naranja desde 7 días, rojo desde 1 mes o sin fecha; si no, normal.
-  const colorDias = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : colores.texto;
+  // Color de los días exactos (columna «Aviso»): naranja desde 7 días, naranja rojizo desde 14, rojo desde 1 mes o sin fecha; si no, normal.
+  const colorDias = aviso ? coloresAviso(aviso, colores).color : colores.texto;
   // Fecha de entrada (los días van en la columna Aviso).
   const entrada = (
     <View>
@@ -296,10 +302,10 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
   // Columnas comunes.
   const estiloTexto = [estilos.texto, { color: colores.texto }];
   const estiloSecundario = [estilos.pequeno, { color: colores.textoSecundario }];
-  // Barra fina de color a la izquierda: naranja (1 semana) o roja (1 mes o sin fecha); sin aviso, transparente.
+  // Barra fina de color a la izquierda: naranja (1 semana), naranja rojiza (14 días) o roja (1 mes o sin fecha); sin aviso, transparente.
   // Marcado «conf. cierre»: fondo amarillo suave y, si no hay aviso, su propia barra (el aviso tiene prioridad en la barra).
   const marcado = !!coche.pendienteTaller;
-  const colorBarra = aviso === 'semana' ? colores.aviso : aviso ? colores.grave : marcado ? colores.cierre : 'transparent';
+  const colorBarra = aviso ? coloresAviso(aviso, colores).color : marcado ? colores.cierre : 'transparent';
   // Fondo de la fila: normal, pulsada/ratón encima, o marcada.
   const fondo = (activa: boolean) => (activa ? colores.relleno : marcado ? colores.cierreSuave : colores.tarjeta);
   // Etiqueta pequeña de las filas marcadas.

@@ -7,7 +7,7 @@ App web (antes «Coches para cerrar») para llevar los **coches pendientes de ce
 ## Qué hace
 
 - **Coches** y **Por taller**: «Coches» es una única tabla con todos los coches abiertos (siniestro, taller y teléfono, modelo, matrícula, taxi, entrada, cita, aviso, observaciones). Pulsa el título de una columna para ordenar (▲/▼); por defecto, por taller. «Por taller»: una banda por taller (A–Z) con sus coches por fecha de entrada, orden fijo (se puede ocultar los talleres sin coches). Total de coches arriba.
-- **Avisos** de 1 semana y 1 mes desde la entrada. Sin avisos de citas.
+- **Avisos** de 1 semana, 14 días y 1 mes desde la fecha de la cita (si se entiende) o, si no, desde la entrada. La pantalla **Avisos** reúne los coches que han llegado a los 14 días («+1 mes» y «+14 días», los más antiguos primero). No hay recordatorios de citas.
 - Apuntar, editar y cerrar coches (con «Deshacer»); crear, editar y borrar talleres.
 - Buscador, copia de seguridad (guardar/recuperar) y exportar a CSV para Excel.
 - **Importar** talleres y coches desde un archivo Excel (.xlsx y .xls), LibreOffice (.ods), CSV o PDF, también el listado de encargos de la aseguradora (Datos → Importar), añadiéndolos a los datos o sustituyéndolos.

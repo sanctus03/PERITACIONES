@@ -135,7 +135,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
     pestana === 'talleres'
       ? `${talleres.length} ${talleres.length === 1 ? 'taller' : 'talleres'} · ${enExcedencia.size} en excedencia`
       : pestana === 'coches'
-        ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre · ${cerrados.length} en Cerrados`
+        ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.quincena} +14 días · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre · ${cerrados.length} en Cerrados`
         : 'Guarda todos tus talleres, coches y documentos en un archivo';
 
   // Al abrir, limpiamos todo.
