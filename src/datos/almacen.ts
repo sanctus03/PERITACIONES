@@ -6,8 +6,9 @@
 //
 // Usamos "zustand" para el estado y su complemento "persist" para que los
 // datos se guarden solos en el propio dispositivo (AsyncStorage; en el
-// navegador, su almacenamiento local). Los datos NO salen del dispositivo: no
-// hay servidor. Para pasarlos a otro dispositivo, copia de seguridad.
+// navegador, su almacenamiento local). El dispositivo es siempre lo primero;
+// solo si se entra en una cuenta se copian además a internet (src/sincro/). Sin
+// cuenta, no salen de aquí.
 //
 // IMPORTANTE: nunca cambies el nombre del almacenamiento (NOMBRE_ALMACEN): los
 // datos guardados dejarían de abrirse.

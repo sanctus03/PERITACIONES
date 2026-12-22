@@ -4,7 +4,8 @@
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
 // selector de vista Coches / Por taller / Avisos / Cerrados) y debajo la lista,
 // que es lo único que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
-// formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
+// formularios, la ventana de datos y la de novedades (en la web se abre sola la
+// primera vez). Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
 // =============================================================================
@@ -27,8 +28,12 @@ import { Boton, Chip } from '@/compartido/componentes';
 import { ANCHO_TABLA, ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Pantallas.
 import { FormularioCoche } from '@/features/coches/FormularioCoche';
+import { IndicadorSincro } from '@/features/sincro/IndicadorSincro';
+import { leerCopiaPrevia } from '@/sincro/copia-previa';
 import { VentanaDatos } from '@/features/copia/VentanaDatos';
 import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
+import { CLAVE_NOVEDADES, debeMostrarAviso, VERSION_NOVEDADES } from '@/features/novedades/aviso';
+import { VentanaNovedades } from '@/features/novedades/VentanaNovedades';
 import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
 import { VistaCoches, VistaPorTaller } from '@/features/lista/Vistas';
 import { VistaAvisos } from '@/features/lista/VistaAvisos';
@@ -133,6 +138,10 @@ export default function Pantalla() {
   const [tallerAbierto, setTallerAbierto] = useState(false);
   const [idTaller, setIdTaller] = useState<string | null>(null);
   const [datosAbierto, setDatosAbierto] = useState(false);
+  // ¿Se abre «Datos» directamente en la pestaña «Internet»?
+  const [datosEnInternet, setDatosEnInternet] = useState(false);
+  // Ventana «Novedades».
+  const [novedadesAbiertas, setNovedadesAbiertas] = useState(false);
   // Coche cuyos documentos se ven en su ventana (null = cerrada).
   const [idDocumentos, setIdDocumentos] = useState<string | null>(null);
   // Aviso con "Deshacer".
@@ -141,13 +150,34 @@ export default function Pantalla() {
   const refBusqueda = useRef<ComponentRef<typeof TextInput>>(null);
 
   // ¿Hay alguna ventana abierta?
-  const hayVentana = cocheAbierto || tallerAbierto || datosAbierto || !!idDocumentos;
+  const hayVentana = cocheAbierto || tallerAbierto || datosAbierto || novedadesAbiertas || !!idDocumentos;
 
   // Al abrir la app (con los datos ya leídos) se borran los archivos de documentos que ya no usa ningún coche.
   useEffect(() => {
     if (!cargados) return;
-    limpiarHuerfanos(idsDocumentos([...useAlmacen.getState().coches, ...useAlmacen.getState().cerrados])).catch(() => {});
+    // También se conservan los de la copia de antes de sincronizar, por si se recupera.
+    leerCopiaPrevia()
+      .then((previa) => {
+        const { coches: abiertos, cerrados: archivados } = useAlmacen.getState();
+        return limpiarHuerfanos(idsDocumentos([...abiertos, ...archivados, ...(previa?.datos.coches ?? []), ...(previa?.datos.cerrados ?? [])]));
+      })
+      .catch(() => {});
   }, [cargados]);
+
+  // En la web, la primera vez tras una versión con novedades, su ventana se abre sola.
+  useEffect(() => {
+    AsyncStorage.getItem(CLAVE_NOVEDADES)
+      .then((vista) => {
+        const protocolo = Platform.OS === 'web' ? window.location.protocol : '';
+        if (debeMostrarAviso({ plataforma: Platform.OS, protocolo, vista })) setNovedadesAbiertas(true);
+      })
+      .catch(() => {});
+  }, []);
+  // Al cerrarla se apunta como vista para que no vuelva a salir sola.
+  const cerrarNovedades = () => {
+    setNovedadesAbiertas(false);
+    AsyncStorage.setItem(CLAVE_NOVEDADES, VERSION_NOVEDADES).catch(() => {});
+  };
 
   // Leemos las preferencias guardadas (si falla, se queda lo de por defecto). Las antiguas traían la vista «taller» o
   // «fecha»: leerOrdenGuardado las migra a la tabla de coches (la vista «taller» vuelve a abrir «Por taller»).
@@ -326,26 +356,37 @@ export default function Pantalla() {
           {/* Título y botones. */}
           <View style={estilos.barra}>
             {/* Logo de MMT a la izquierda del título; el título se encoge antes de empujar los botones. */}
-            <View style={estilos.marca}>
+            <View style={[estilos.marca, movil && estilos.marcaMovil]}>
               <Image
                 source={require('../../assets/logo-mmt.png')}
-                style={[estilos.logo, { height: movil ? 32 : 40, width: (movil ? 32 : 40) * (971 / 481) }]}
+                style={[estilos.logo, { height: estrecho ? 22 : movil ? 26 : 40, width: (estrecho ? 22 : movil ? 26 : 40) * (971 / 481) }]}
                 resizeMode="contain"
                 accessibilityRole="image"
                 accessibilityLabel="MMT Seguros"
               />
               <View style={estilos.titulo}>
-                <Text style={[estilos.textoTitulo, { color: colores.primario }]} accessibilityRole="header">
+                <Text style={[estilos.textoTitulo, movil && estilos.textoTituloMovil, estrecho && estilos.textoTituloEstrecho, { color: colores.primario }]} accessibilityRole="header">
                   PERITAR
                 </Text>
                 <Text style={[estilos.subtitulo, { color: colores.textoSecundario }]}>Coches para cerrar</Text>
+                <IndicadorSincro
+                  onPress={() => {
+                    setDatosEnInternet(true);
+                    setDatosAbierto(true);
+                  }}
+                />
               </View>
             </View>
-            <View style={estilos.botones}>
+            {/* En el móvil los tres botones son solo icono, para que el título no se parta. */}
+            <View style={[estilos.botones, movil && estilos.botonesMovil]}>
               {/* En el móvil el "+ Coche" es el botón redondo de abajo. */}
               {movil ? null : <Boton tipo="primario" icono="add" texto="Coche" etiqueta="Nuevo coche" onPress={() => nuevoCoche()} />}
-              <Boton icono="business-outline" texto="Taller" etiqueta="Nuevo taller" onPress={nuevoTaller} />
-              <Boton icono="folder-open-outline" texto="Datos" soloIcono={movil} onPress={() => setDatosAbierto(true)} />
+              <Boton icono="megaphone-outline" texto="Novedades" soloIcono={movil} onPress={() => setNovedadesAbiertas(true)} />
+              <Boton icono="business-outline" texto="Taller" etiqueta="Nuevo taller" soloIcono={movil} onPress={nuevoTaller} />
+              <Boton icono="folder-open-outline" texto="Datos" soloIcono={movil} onPress={() => {
+                setDatosEnInternet(false);
+                setDatosAbierto(true);
+              }} />
             </View>
           </View>
 
@@ -573,8 +614,18 @@ export default function Pantalla() {
       />
       <FormularioTaller visible={tallerAbierto} id={idTaller} onCerrar={() => setTallerAbierto(false)} onBorrado={alBorrarTaller} onBorradoConCoches={alBorrarTallerConCoches} />
       <VentanaDocumentos id={idDocumentos} onCerrar={() => setIdDocumentos(null)} />
+      <VentanaNovedades
+        visible={novedadesAbiertas}
+        onCerrar={cerrarNovedades}
+        onAbrirInternet={() => {
+          cerrarNovedades();
+          setDatosEnInternet(true);
+          setDatosAbierto(true);
+        }}
+      />
       <VentanaDatos
         visible={datosAbierto}
+        enInternet={datosEnInternet}
         onCerrar={() => setDatosAbierto(false)}
         onBorrado={alBorrarDatos}
         onNuevoTaller={() => {
@@ -604,6 +655,11 @@ const estilos = StyleSheet.create({
   logo: { borderRadius: 3, flexShrink: 0 },
   titulo: { flexShrink: 1 },
   textoTitulo: { fontSize: 26, fontWeight: '800', letterSpacing: 1.5, lineHeight: 30 },
+  // Móvil: cabecera más apretada.
+  marcaMovil: { gap: 8 },
+  textoTituloMovil: { fontSize: 20, letterSpacing: 1 },
+  textoTituloEstrecho: { fontSize: 18 },
+  botonesMovil: { gap: ESPACIO.xs },
   subtitulo: { fontSize: 12, fontWeight: '500' },
   botones: { flexDirection: 'row', gap: ESPACIO.s },
   fichas: { flexDirection: 'row', gap: ESPACIO.s },

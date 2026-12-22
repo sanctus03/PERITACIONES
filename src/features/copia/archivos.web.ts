@@ -38,6 +38,14 @@ export async function guardarArchivo(nombre: string, texto: string, tipo = 'appl
       // Con cualquier otro error, probamos a descargarlo (lo hacemos a continuación).
     }
   }
+  // Si no, se descarga.
+  descargar(archivo);
+  // Indicamos que se ha descargado.
+  return 'descargado';
+}
+
+// Descarga un archivo ya creado, con su nombre.
+function descargar(archivo: File): void {
   // Creamos una dirección temporal que apunta al archivo en memoria.
   const direccion = URL.createObjectURL(archivo);
   // Creamos un enlace invisible de descarga.
@@ -45,7 +53,7 @@ export async function guardarArchivo(nombre: string, texto: string, tipo = 'appl
   // El enlace apunta al archivo.
   enlace.href = direccion;
   // "download" indica que se descargue con este nombre en lugar de abrirse.
-  enlace.download = nombre;
+  enlace.download = archivo.name;
   // Lo añadimos a la página (algunos navegadores lo necesitan para que funcione).
   document.body.appendChild(enlace);
   // Simulamos un toque en el enlace para iniciar la descarga.
@@ -54,8 +62,12 @@ export async function guardarArchivo(nombre: string, texto: string, tipo = 'appl
   enlace.remove();
   // Pasado un rato liberamos la memoria de la dirección temporal.
   setTimeout(() => URL.revokeObjectURL(direccion), 10000);
-  // Indicamos que se ha descargado.
-  return 'descargado';
+}
+
+// Descarga un texto como archivo, sin menú «Compartir»: para las copias automáticas, que no
+// responden a un toque (en el programa de Windows se abre «Guardar como»).
+export async function descargarArchivo(nombre: string, texto: string, tipo = 'application/json'): Promise<void> {
+  descargar(new File([texto], nombre, { type: tipo }));
 }
 
 // Muestra el selector de archivos y devuelve el texto del archivo elegido

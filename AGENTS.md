@@ -10,7 +10,9 @@ App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálcul
 - Pantalla **Avisos**: los coches que han llegado a 1 semana, en «+1 mes», «+14 días» y «+1 semana» (cada uno solo en el más alto), separados por número de días, los más antiguos primero.
 - **Nunca** avisos ni recordatorios de citas (ni en la app ni programados).
 - Interfaz **escueta, fácil y rápida**. Diseño propio (no copiar el de Auren Finance).
-- Los datos se guardan solo en el dispositivo. Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
+- Los datos se guardan siempre primero en el dispositivo y, solo si se ha entrado en una cuenta, además hay una copia en Supabase (tabla `peritar_real`, una fila por usuario protegida con RLS; ver `supabase/esquema.sql`). Los archivos adjuntos no se suben.
+- Nunca cambies los nombres de las claves `peritar-sincro-*` (sesión, base de la mezcla y copia de antes de sincronizar) ni subas la clave secreta de Supabase (la publishable es pública).
+- Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
 - Nunca cambies el nombre del almacenamiento (`coches-para-cerrar-datos`) ni la marca `"app": "coches-para-cerrar"` de las copias: los datos guardados dejarían de abrirse.
 
 ## Reparto de modelos
@@ -21,8 +23,10 @@ Ver [CLAUDE.md](CLAUDE.md): Opus lidera y revisa, Haiku explora (`explorador`), 
 
 - `src/app/`: pantallas (Expo Router). Solo hay una: `index.tsx`.
 - `src/datos/`: tipos, almacén (zustand + AsyncStorage), cálculos puros y copia de seguridad, con sus pruebas.
+- `src/sincro/`: sincronización por internet (mezcla, motor, cliente de Supabase y control), con sus pruebas.
 - `src/compartido/`: tema (colores claro/oscuro) y componentes comunes.
-- `src/features/`: formularios de coche y taller, vistas de la lista, ventana de datos.
+- `src/features/`: formularios de coche y taller, vistas de la lista, ventana de datos, panel de Internet.
+- `supabase/`: SQL de la tabla de la sincronización.
 - `web-app/`: lo que convierte la exportación web en web app (iconos, manifiesto, service worker, CSP).
 
 ## Versiones
