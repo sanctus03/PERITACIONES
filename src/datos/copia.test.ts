@@ -97,20 +97,20 @@ describe('crearCsvTalleres', () => {
   const filas = crearCsvTalleres(tal, ref).split('\r\n');
 
   it('lleva BOM y cabecera', () => {
-    expect(filas[0]).toBe('﻿"TALLER";"TELÉFONO";"EXCEDENCIA";"Nº COCHES";"+1 SEMANA";"+1 MES";"CONF. CIERRE"');
+    expect(filas[0]).toBe('﻿"TALLER";"TELÉFONO";"EXCEDENCIA";"Nº COCHES";"+1 SEMANA";"+14 DÍAS";"+1 MES";"CONF. CIERRE"');
   });
   it('ordena A–Z sin fijarse en acentos y mete los talleres sin coches', () => {
     expect(filas.slice(1, 5).map((f) => f.split(';')[0])).toEqual(['"álamo"', '"Bravo"', '"Vacío"', '"Zeta"']);
-    expect(filas[3]).toBe('"Vacío";"";"";"0";"0";"0";"0"');
+    expect(filas[3]).toBe('"Vacío";"";"";"0";"0";"0";"0";"0"');
   });
   it('cuenta coches y avisos, y la excedencia no da avisos (pero sí coches y conf. cierre)', () => {
-    expect(filas[1]).toBe('"álamo";"";"";"1";"1";"0";"0"');
-    expect(filas[2]).toBe('"Bravo";"700";"SÍ";"1";"0";"0";"1"');
-    expect(filas[4]).toBe('"Zeta";"600 111 222";"";"3";"1";"1";"1"');
+    expect(filas[1]).toBe('"álamo";"";"";"1";"0";"1";"0";"0"');
+    expect(filas[2]).toBe('"Bravo";"700";"SÍ";"1";"0";"0";"0";"1"');
+    expect(filas[4]).toBe('"Zeta";"600 111 222";"";"3";"1";"0";"1";"1"');
   });
   it('termina con la fila TOTAL con las sumas', () => {
     expect(filas).toHaveLength(6);
-    expect(filas[5]).toBe('"TOTAL";"";"";"5";"2";"1";"2"');
+    expect(filas[5]).toBe('"TOTAL";"";"";"5";"1";"1";"1";"2"');
   });
 });
 

@@ -6,6 +6,17 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.2.0 · Aviso a los 14 días
+
+*22 de diciembre de 2026*
+
+- **Nuevo aviso «+14 días»**, entre el de 1 semana y el de 1 mes, contado desde la fecha de la cita (si se entiende) o, si no, desde la entrada. Las filas salen en naranja rojizo (barra, pastilla y días). Los talleres en excedencia siguen sin avisos.
+- **Pantalla Avisos**: nuevo apartado en el selector, con el número de coches que han llegado a los 14 días en una insignia roja. Los muestra en «+1 mes» y «+14 días», los que llevan más días arriba.
+- **Nueva ficha «+14 días»** que filtra la lista. «+1 semana» pasa a contar solo de 7 a 13 días; «+14 días», de 14 días hasta antes del mes. En el móvil las fichas van en dos filas.
+- El CSV de talleres lleva la columna «+14 DÍAS» (al importarlo se ignora, como los demás recuentos) y el resumen de «Datos» incluye el nuevo recuento.
+
+---
+
 ## 2.1.0 · Vuelve la página Por taller
 
 *21 de diciembre de 2026*

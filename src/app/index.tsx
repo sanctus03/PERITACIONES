@@ -2,8 +2,8 @@
 // PANTALLA ÚNICA: PERITAR (coches para cerrar)
 // -----------------------------------------------------------------------------
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
-// selector de vista Coches / Cerrados) y debajo la lista, que es lo único
-// que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
+// selector de vista Coches / Por taller / Avisos / Cerrados) y debajo la lista,
+// que es lo único que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
 // formularios y la ventana de datos. Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
@@ -31,6 +31,7 @@ import { VentanaDatos } from '@/features/copia/VentanaDatos';
 import { VentanaDocumentos } from '@/features/documentos/VentanaDocumentos';
 import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
 import { VistaCoches, VistaPorTaller } from '@/features/lista/Vistas';
+import { VistaAvisos } from '@/features/lista/VistaAvisos';
 import { VistaCerrados } from '@/features/lista/VistaCerrados';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
@@ -40,7 +41,7 @@ const CLAVE_PREFERENCIAS = 'coches-para-cerrar-preferencias';
 const MS_DESHACER = 8000;
 
 // Vistas posibles.
-type Vista = 'coches' | 'taller' | 'cerrados';
+type Vista = 'coches' | 'taller' | 'avisos' | 'cerrados';
 
 // Aviso con "Deshacer".
 interface Deshacer {
@@ -50,7 +51,7 @@ interface Deshacer {
 }
 
 // Ficha de totales: número grande y nombre debajo. Con onPress es un filtro (se marca al activarlo).
-function Ficha({ valor, texto, etiqueta, color, suave, activa, onPress }: {
+function Ficha({ valor, texto, etiqueta, color, suave, activa, onPress, movil }: {
   valor: number; // Número que se ve.
   texto: string; // Nombre corto debajo.
   etiqueta: string; // Frase para lectores de pantalla.
@@ -58,6 +59,7 @@ function Ficha({ valor, texto, etiqueta, color, suave, activa, onPress }: {
   suave?: string; // Fondo suave cuando hay coches con ese aviso.
   activa?: boolean; // ¿Filtro activo?
   onPress?: () => void; // Si hay, la ficha se puede tocar.
+  movil?: boolean; // En el móvil van en dos filas de tres.
 }) {
   // Colores.
   const { colores } = useTema();
@@ -73,7 +75,7 @@ function Ficha({ valor, texto, etiqueta, color, suave, activa, onPress }: {
     </>
   );
   // Estilo común (el borde siempre existe para que no salte al activarse).
-  const base = [estilos.ficha, { backgroundColor: destacada ? suave : colores.tarjeta, borderColor: activa ? color : 'transparent' }];
+  const base = [estilos.ficha, movil && estilos.fichaMovil, { backgroundColor: destacada ? suave : colores.tarjeta, borderColor: activa ? color : 'transparent' }];
   // Sin onPress: solo informa.
   if (!onPress) {
     return (
@@ -99,6 +101,8 @@ export default function Pantalla() {
   const tabla = width >= ANCHO_TABLA;
   // Móvil: botón redondo "+" y botones compactos.
   const movil = width < 600;
+  // Móvil muy estrecho: letra aún más pequeña en el selector de vista.
+  const estrecho = width < 360;
   // Datos.
   const cargados = useDatosCargados();
   const talleres = useAlmacen((s) => s.talleres);
@@ -158,7 +162,7 @@ export default function Pantalla() {
       .catch(() => {});
   }, []);
 
-  // Guarda las preferencias (sin esperar y sin preocuparse si falla). «Cerrados» es una consulta puntual: no se guarda.
+  // Guarda las preferencias (sin esperar y sin preocuparse si falla). «Avisos» y «Cerrados» son consultas puntuales: no se guardan.
   const guardarPreferencias = (nuevaVista: 'coches' | 'taller', nuevoOrden: Orden, nuevoOcultar: boolean) => {
     AsyncStorage.setItem(CLAVE_PREFERENCIAS, JSON.stringify({ vista: nuevaVista, orden: nuevoOrden, ocultarVacios: nuevoOcultar })).catch(() => {});
   };
@@ -182,6 +186,8 @@ export default function Pantalla() {
   // Talleres en excedencia: sus coches no cuentan el tiempo ni dan aviso.
   const enExcedencia = useMemo(() => idsExcedencia(talleres), [talleres]);
   const totales = useMemo(() => calcularTotales(coches, undefined, enExcedencia), [coches, enExcedencia]);
+  // Coches de la pantalla «Avisos» (14 días o más).
+  const numAvisos = totales.quincena + totales.mes;
   // Coches que pasan el filtro por aviso (el buscador se aplica después, dentro de las vistas).
   const cochesVisibles = useMemo(() => filtrarPorAviso(coches, filtro, undefined, enExcedencia), [coches, filtro, enExcedencia]);
   // Tocar una ficha activa su filtro; tocarla otra vez lo quita.
@@ -342,8 +348,8 @@ export default function Pantalla() {
           </View>
 
           {/* Totales automáticos (se calculan solos con los coches guardados). */}
-          <View style={estilos.fichas}>
-            <Ficha valor={totales.coches} texto="Coches" etiqueta={`${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} en total`} />
+          <View style={[estilos.fichas, movil && estilos.fichasMovil]}>
+            <Ficha valor={totales.coches} texto="Coches" etiqueta={`${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} en total`} movil={movil} />
             <Ficha
               valor={totales.semana}
               texto="+1 semana"
@@ -352,6 +358,17 @@ export default function Pantalla() {
               suave={colores.avisoSuave}
               activa={filtro === 'semana'}
               onPress={() => alternarFiltro('semana')}
+              movil={movil}
+            />
+            <Ficha
+              valor={totales.quincena}
+              texto="+14 días"
+              etiqueta={`${totales.quincena} con +14 días`}
+              color={colores.quincena}
+              suave={colores.quincenaSuave}
+              activa={filtro === 'quincena'}
+              onPress={() => alternarFiltro('quincena')}
+              movil={movil}
             />
             <Ficha
               valor={totales.mes}
@@ -361,6 +378,7 @@ export default function Pantalla() {
               suave={colores.graveSuave}
               activa={filtro === 'mes'}
               onPress={() => alternarFiltro('mes')}
+              movil={movil}
             />
             <Ficha
               valor={totales.esperaTaller}
@@ -370,11 +388,12 @@ export default function Pantalla() {
               suave={colores.cierreSuave}
               activa={filtro === 'taller'}
               onPress={() => alternarFiltro('taller')}
+              movil={movil}
             />
-            <Ficha valor={totales.talleres} texto="Talleres" etiqueta={`${totales.talleres} talleres con coches`} />
+            <Ficha valor={totales.talleres} texto="Talleres" etiqueta={`${totales.talleres} talleres con coches`} movil={movil} />
           </View>
           {/* Filtro activo y coches sin fecha (solo si hay algo que decir). */}
-          {vista !== 'cerrados' && (filtro || totales.sinFecha > 0) ? (
+          {vista !== 'cerrados' && vista !== 'avisos' && (filtro || totales.sinFecha > 0) ? (
             <View style={estilos.avisos}>
               {filtro ? (
                 <Pressable
@@ -383,7 +402,7 @@ export default function Pantalla() {
                   onPress={() => setFiltro(null)}
                   style={[estilos.quitarFiltro, { backgroundColor: colores.primario }]}
                 >
-                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : filtro === 'mes' ? '+1 mes' : 'conf. cierre'}</Text>
+                  <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Solo {filtro === 'semana' ? '+1 semana' : filtro === 'quincena' ? '+14 días' : filtro === 'mes' ? '+1 mes' : 'conf. cierre'}</Text>
                   <Ionicons name="close-circle" size={18} color={colores.sobrePrimario} />
                   <Text style={[estilos.textoQuitar, { color: colores.sobrePrimario }]}>Quitar filtro</Text>
                 </Pressable>
@@ -418,24 +437,37 @@ export default function Pantalla() {
 
           {/* Selector de vista. */}
           <View style={estilos.selector}>
-            <View style={[estilos.segmentos, { backgroundColor: colores.relleno }]}>
-              {(['coches', 'taller', 'cerrados'] as const).map((opcion) => (
-                <Pressable
-                  key={opcion}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: vista === opcion }}
-                  onPress={() => {
-                    setVista(opcion);
-                    // «Cerrados» es una consulta puntual: al abrir la app se vuelve a la última vista de la lista.
-                    if (opcion !== 'cerrados') guardarPreferencias(opcion, orden, ocultarVacios);
-                  }}
-                  style={[estilos.segmento, vista === opcion && { backgroundColor: colores.tarjeta }]}
-                >
-                  <Text style={{ color: vista === opcion ? colores.primario : colores.texto, fontWeight: vista === opcion ? '700' : '500', fontSize: 15 }}>
-                    {opcion === 'coches' ? `Coches (${coches.length})` : opcion === 'taller' ? 'Por taller' : `Cerrados (${cerrados.length})`}
-                  </Text>
-                </Pressable>
-              ))}
+            <View style={[estilos.segmentos, movil && estilos.segmentosMovil, { backgroundColor: colores.relleno }]}>
+              {(['coches', 'taller', 'avisos', 'cerrados'] as const).map((opcion) => {
+                const elegida = vista === opcion;
+                const texto = opcion === 'coches' ? `Coches (${coches.length})` : opcion === 'taller' ? 'Por taller' : opcion === 'avisos' ? `Avisos (${numAvisos})` : `Cerrados (${cerrados.length})`;
+                // Con coches avisados, «Avisos» destaca: su número va en una insignia roja.
+                const insignia = opcion === 'avisos' && numAvisos > 0;
+                const estiloTexto = { color: elegida ? colores.primario : insignia ? colores.grave : colores.texto, fontWeight: elegida || insignia ? '700' : '500', fontSize: estrecho ? 12 : movil ? 13 : 15 } as const;
+                return (
+                  <Pressable
+                    key={opcion}
+                    accessibilityRole="button"
+                    accessibilityLabel={texto}
+                    accessibilityState={{ selected: elegida }}
+                    onPress={() => {
+                      setVista(opcion);
+                      // «Avisos» y «Cerrados» son consultas puntuales: al abrir la app se vuelve a la última vista de la lista.
+                      if (opcion === 'coches' || opcion === 'taller') guardarPreferencias(opcion, orden, ocultarVacios);
+                    }}
+                    style={[estilos.segmento, movil && estilos.segmentoMovil, elegida && { backgroundColor: colores.tarjeta }]}
+                  >
+                    <Text style={estiloTexto} numberOfLines={1}>
+                      {insignia ? 'Avisos' : texto}
+                    </Text>
+                    {insignia ? (
+                      <View style={[estilos.insignia, { backgroundColor: colores.grave }]}>
+                        <Text style={[estilos.textoInsignia, { color: colores.sobrePrimario }]}>{numAvisos}</Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
             {vista === 'taller' ? (
               <Chip
@@ -456,6 +488,15 @@ export default function Pantalla() {
         <View style={estilos.columna}>
           {vista === 'cerrados' ? (
             <VistaCerrados talleres={talleres} cerrados={cerrados} busqueda={busqueda} onReabrir={alReabrir} onBorrar={alBorrarCerrado} onCambiarFecha={alCambiarFechaCierre} onAbrirDocumentos={setIdDocumentos} />
+          ) : vista === 'avisos' ? (
+            <VistaAvisos
+              {...propiedades}
+              coches={coches}
+              onAbrirTaller={(id) => {
+                setIdTaller(id);
+                setTallerAbierto(true);
+              }}
+            />
           ) : talleres.length === 0 ? (
             <View style={estilos.vacioCaja}>
               <Ionicons name="car-outline" size={48} color={colores.textoSecundario} />
@@ -565,6 +606,9 @@ const estilos = StyleSheet.create({
   botones: { flexDirection: 'row', gap: ESPACIO.s },
   fichas: { flexDirection: 'row', gap: ESPACIO.s },
   ficha: { flex: 1, minWidth: 0, minHeight: 56, borderRadius: RADIO.m, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingVertical: ESPACIO.xs },
+  // Móvil: seis fichas no caben en una línea sin cortar los nombres.
+  fichasMovil: { flexWrap: 'wrap' },
+  fichaMovil: { flexBasis: '30%', flexGrow: 1 },
   valorFicha: { fontSize: 22, fontWeight: '800', lineHeight: 26 },
   textoFicha: { fontSize: 12, fontWeight: '600' },
   avisos: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
@@ -577,7 +621,12 @@ const estilos = StyleSheet.create({
   borrar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   selector: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
   segmentos: { flexDirection: 'row', borderRadius: RADIO.s, padding: 3 },
-  segmento: { minHeight: 38, paddingHorizontal: ESPACIO.m, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  segmento: { minHeight: 38, paddingHorizontal: ESPACIO.m, borderRadius: 6, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
+  // Móvil: los cuatro apartados ocupan todo el ancho, repartido según su texto.
+  segmentosMovil: { width: '100%' },
+  segmentoMovil: { flexGrow: 1, paddingHorizontal: 2 },
+  insignia: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  textoInsignia: { fontSize: 11, fontWeight: '800' },
   vacioCaja: { alignItems: 'center', gap: ESPACIO.m, paddingVertical: ESPACIO.xl * 2, paddingHorizontal: ESPACIO.l },
   vacio: { textAlign: 'center', fontSize: 15, lineHeight: 22 },
   flotante: {

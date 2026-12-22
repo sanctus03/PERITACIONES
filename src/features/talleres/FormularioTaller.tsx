@@ -141,7 +141,7 @@ export function FormularioTaller({ visible, id, onCerrar, onBorrado, onBorradoCo
       <View style={{ alignSelf: 'flex-start' }}>
         <Chip texto={excedencia ? '✓ Excedencia' : 'Excedencia'} activo={excedencia} onPress={() => setExcedencia((v) => !v)} />
       </View>
-      <Text style={{ color: colores.textoSecundario, fontSize: 13 }}>No cuenta los días ni da avisos de 1 semana / 1 mes para los coches de este taller.</Text>
+      <Text style={{ color: colores.textoSecundario, fontSize: 13 }}>No cuenta los días ni da avisos de 1 semana / 14 días / 1 mes para los coches de este taller.</Text>
       {id ? (
         <Text style={{ color: colores.textoSecundario, fontSize: 13 }}>
           {numCoches} {numCoches === 1 ? 'coche' : 'coches'} en este taller.

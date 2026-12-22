@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // Funciones puras que usan las pantallas: ordenar talleres y coches igual que
 // en la hoja (A–Z sin tener en cuenta los acentos), contar los días desde la
-// cita (o la entrada), los avisos de la hoja ("pasada 1 semana" y "pasado 1 mes"), el
+// cita (o la entrada), los avisos de la hoja ("pasada 1 semana", "+14 días" y "pasado 1 mes"), el
 // buscador y la lectura de fechas escritas a mano ("04-12").
 // Al ser funciones puras se prueban fácilmente (calculos.test.ts).
 // =============================================================================
@@ -293,10 +293,11 @@ export function textoDiasExactos(dias: number | null, origen: OrigenFecha = 'ent
 }
 
 // Aviso de la hoja para un coche (las columnas "AVISO TRAS SEMANA" y "AVISO TRAS UN MES").
-export type Aviso = 'sin-fecha' | 'mes' | 'semana' | null;
+export type Aviso = 'sin-fecha' | 'mes' | 'quincena' | 'semana' | null;
 
 // Calcula el aviso contando desde la fecha de la cita (si se entiende) o, si no, desde la entrada:
-// sin ninguna fecha, pasado 1 mes (mismo día del mes siguiente) o pasada 1 semana (7 días o más).
+// sin ninguna fecha, pasado 1 mes (mismo día del mes siguiente), 14 días o más, o pasada 1 semana (7 días o más).
+// Son tramos que no se solapan (manda el más grave): semana = 7 a 13 días; quincena = 14 días hasta antes del mes.
 // Una cita futura no da aviso. Si el taller del coche está en excedencia, nunca da aviso (null).
 export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy(), excedencia = false): Aviso {
   // Taller en excedencia: no se cuenta el tiempo ni hay aviso.
@@ -311,8 +312,12 @@ export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy(), exce
   unMes.setDate(Math.min(fecha.getDate(), new Date(unMes.getFullYear(), unMes.getMonth() + 1, 0).getDate()));
   // Pasado un mes.
   if (referencia.getTime() >= unMes.getTime()) return 'mes';
+  // Días contados.
+  const dias = diasDesdeBase(coche, referencia) ?? 0;
+  // 14 días o más (sin llegar al mes).
+  if (dias >= 14) return 'quincena';
   // Pasada una semana.
-  if ((diasDesdeBase(coche, referencia) ?? 0) >= 7) return 'semana';
+  if (dias >= 7) return 'semana';
   // Sin aviso.
   return null;
 }
@@ -321,6 +326,7 @@ export function avisoCoche(coche: CocheConFechas, referencia: Date = hoy(), exce
 export const TEXTO_AVISO: Record<Exclude<Aviso, null>, string> = {
   'sin-fecha': 'Sin fecha de entrada',
   mes: 'Pasado 1 mes',
+  quincena: '+14 días',
   semana: 'Pasada 1 semana',
 };
 
@@ -523,13 +529,14 @@ export function ordenarCerrados(cerrados: Coche[], talleres: Taller[], busqueda:
 // Totales y filtro por aviso (las fichas de arriba de la pantalla)
 // -----------------------------------------------------------------------------
 
-// Filtro que se activa tocando una ficha de totales: solo "+1 semana" o solo "+1 mes".
-export type FiltroAviso = 'semana' | 'mes' | 'taller' | null; // 'taller' = solo los marcados «espera confirmación del taller».
+// Filtro que se activa tocando una ficha de totales: solo "+1 semana", "+14 días" o "+1 mes" (cada una, solo su tramo).
+export type FiltroAviso = 'semana' | 'quincena' | 'mes' | 'taller' | null; // 'taller' = solo los marcados «espera confirmación del taller».
 
 // Totales que se ven arriba. Se calculan siempre a partir de los coches: nunca se escriben a mano.
 export interface Totales {
   coches: number; // Todos los coches.
-  semana: number; // Con aviso de 1 semana (aún sin llegar al mes).
+  semana: number; // Con aviso de 1 semana (7 a 13 días).
+  quincena: number; // Con 14 días o más (aún sin llegar al mes).
   mes: number; // Con aviso de 1 mes.
   sinFecha: number; // Sin fecha de entrada.
   esperaTaller: number; // Marcados «se puede cerrar, espera confirmación del taller».
@@ -545,6 +552,7 @@ export function idsExcedencia(talleres: Taller[]): Set<string> {
 export function calcularTotales(coches: Coche[], referencia: Date = hoy(), enExcedencia: ReadonlySet<string> = new Set()): Totales {
   // Contadores.
   let semana = 0;
+  let quincena = 0;
   let mes = 0;
   let sinFecha = 0;
   let esperaTaller = 0;
@@ -555,6 +563,7 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy(), enExc
     // Su aviso.
     const aviso = avisoCoche(coche, referencia, enExcedencia.has(coche.tallerId));
     if (aviso === 'semana') semana += 1;
+    else if (aviso === 'quincena') quincena += 1;
     else if (aviso === 'mes') mes += 1;
     else if (aviso === 'sin-fecha') sinFecha += 1;
     // ¿Marcado como pendiente del taller?
@@ -563,7 +572,7 @@ export function calcularTotales(coches: Coche[], referencia: Date = hoy(), enExc
     if (coche.tallerId) conCoches.add(coche.tallerId);
   }
   // Resultado.
-  return { coches: coches.length, semana, mes, sinFecha, esperaTaller, talleres: conCoches.size };
+  return { coches: coches.length, semana, quincena, mes, sinFecha, esperaTaller, talleres: conCoches.size };
 }
 
 // Deja solo los coches con el aviso pedido (sin filtro, devuelve todos).
@@ -574,6 +583,22 @@ export function filtrarPorAviso(coches: Coche[], filtro: FiltroAviso, referencia
   if (filtro === 'taller') return coches.filter((coche) => !!coche.pendienteTaller);
   // Solo los que tienen ese aviso.
   return coches.filter((coche) => avisoCoche(coche, referencia, enExcedencia.has(coche.tallerId)) === filtro);
+}
+
+// Los coches de la pantalla «Avisos»: los que han llegado a los 14 días, repartidos en «+1 mes» y «+14 días», cada
+// lista por días de más a menos. Quedan fuera los de talleres en excedencia, las citas futuras, los de solo 1 semana y
+// los que no tienen ninguna fecha. Los marcados «conf. cierre» siguen saliendo (aún están abiertos).
+export function cochesConAvisoLargo(coches: Coche[], talleres: Taller[], referencia: Date = hoy()): { mes: Coche[]; quincena: Coche[] } {
+  const enExcedencia = idsExcedencia(talleres);
+  const de = (aviso: 'mes' | 'quincena') =>
+    ordenarCoches(
+      coches.filter((c) => avisoCoche(c, referencia, enExcedencia.has(c.tallerId)) === aviso),
+      talleres,
+      'aviso',
+      'desc',
+      referencia,
+    );
+  return { mes: de('mes'), quincena: de('quincena') };
 }
 
 // Busca otro coche con la misma matrícula (para avisar de repetidos al apuntar).

@@ -228,10 +228,11 @@ export function crearCsvTalleres(datos: Datos, referencia?: Date): string {
   // Talleres en excedencia (sus coches no cuentan el tiempo).
   const enExcedencia = new Set(datos.talleres.filter((t) => t.excedencia).map((t) => t.id));
   // Cabecera.
-  const filas = [['TALLER', 'TELÉFONO', 'EXCEDENCIA', 'Nº COCHES', '+1 SEMANA', '+1 MES', 'CONF. CIERRE']];
+  const filas = [['TALLER', 'TELÉFONO', 'EXCEDENCIA', 'Nº COCHES', '+1 SEMANA', '+14 DÍAS', '+1 MES', 'CONF. CIERRE']];
   // Sumas para la fila TOTAL.
   let coches = 0;
   let semana = 0;
+  let quincena = 0;
   let mes = 0;
   let confCierre = 0;
   // Talleres ordenados A–Z sin fijarse en acentos ni mayúsculas.
@@ -243,12 +244,13 @@ export function crearCsvTalleres(datos: Datos, referencia?: Date): string {
     const totales = calcularTotales(suyos, referencia, enExcedencia);
     coches += totales.coches;
     semana += totales.semana;
+    quincena += totales.quincena;
     mes += totales.mes;
     confCierre += totales.esperaTaller;
-    filas.push([t.nombre, t.telefono, t.excedencia ? 'SÍ' : '', String(totales.coches), String(totales.semana), String(totales.mes), String(totales.esperaTaller)]);
+    filas.push([t.nombre, t.telefono, t.excedencia ? 'SÍ' : '', String(totales.coches), String(totales.semana), String(totales.quincena), String(totales.mes), String(totales.esperaTaller)]);
   }
   // Fila de totales.
-  filas.push(['TOTAL', '', '', String(coches), String(semana), String(mes), String(confCierre)]);
+  filas.push(['TOTAL', '', '', String(coches), String(semana), String(quincena), String(mes), String(confCierre)]);
   // Mismo formato que crearCsv (BOM, ";" y saltos de línea \r\n).
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
 }
