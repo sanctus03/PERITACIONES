@@ -7,7 +7,7 @@ App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálcul
 - Mantener **todas** las funciones de la hoja: talleres con nombre y teléfono, coches con modelo, matrícula, taxi día libre, fecha de entrada, fecha de cita, estado tras semana y observaciones; una única tabla de **Coches** con columnas ordenables (por defecto por taller A–Z; sin valor al final), la vista **Por taller** (talleres A–Z y, dentro, coches por fecha de entrada, orden fijo) y «Cerrados».
 - Coches registrados por taller y **ordenados por fecha de entrada**.
 - Avisos de **1 semana**, **14 días** y **1 mes** desde la fecha de la cita (si se entiende) o, si no, desde la entrada (como las columnas «AVISO TRAS SEMANA» y «AVISO TRAS UN MES», más el de 14 días).
-- Pantalla **Avisos**: los coches que han llegado a los 14 días, en «+1 mes» y «+14 días», los más antiguos primero.
+- Pantalla **Avisos**: los coches que han llegado a 1 semana, en «+1 mes», «+14 días» y «+1 semana» (cada uno solo en el más alto), separados por número de días, los más antiguos primero.
 - **Nunca** avisos ni recordatorios de citas (ni en la app ni programados).
 - Interfaz **escueta, fácil y rápida**. Diseño propio (no copiar el de Auren Finance).
 - Los datos se guardan solo en el dispositivo. Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
