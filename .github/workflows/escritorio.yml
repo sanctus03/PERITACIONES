@@ -1,0 +1,123 @@
+# =============================================================================
+# CONSTRUIR EL PROGRAMA DE WINDOWS (.exe)
+# -----------------------------------------------------------------------------
+# Genera el instalador y el .exe portable (carpeta escritorio/) en un ordenador
+# Windows de GitHub y los sube como "artefacto" de la ejecución. Con una
+# etiqueta de versión, además los adjunta a su Release.
+#
+# Nota: las etiquetas que crea "Registrar versiones" no disparan otros flujos
+# (GitHub lo impide), así que este también se ejecuta cuando aquel termina.
+# =============================================================================
+
+# Nombre que aparece en la pestaña "Actions" de GitHub.
+name: Programa de Windows
+
+# Cuándo se ejecuta.
+on:
+  # A mano, con el botón "Run workflow" de la pestaña Actions.
+  workflow_dispatch:
+  # Al subir una etiqueta de versión.
+  push:
+    tags: ['v*']
+  # Después de registrar una versión nueva.
+  workflow_run:
+    workflows: [Registrar versiones]
+    types: [completed]
+    branches: [main]
+
+# Permisos mínimos por defecto: solo leer el código.
+permissions:
+  contents: read # Leer el código.
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Decidir: ¿hay que construir y a qué Release van los .exe?
+  # ---------------------------------------------------------------------------
+  decidir:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      construir: ${{ steps.mirar.outputs.construir }} # "si" o "no".
+      etiqueta: ${{ steps.mirar.outputs.etiqueta }} # Release destino (vacía = solo artefacto).
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+      - id: mirar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENTO: ${{ github.event_name }}
+          TIPO: ${{ github.ref_type }}
+          NOMBRE: ${{ github.ref_name }}
+        run: |
+          construir=si
+          etiqueta=""
+          if [ "$TIPO" = "tag" ]; then
+            etiqueta="$NOMBRE"
+          elif [ "$EVENTO" = "workflow_run" ]; then
+            etiqueta="v$(node -p "require('./app.json').expo.version")"
+            # Si esa versión ya tiene su .exe, no se toca.
+            if gh api "repos/$REPO/releases/tags/$etiqueta" --jq '.assets[].name' 2>/dev/null | grep -q '\.exe$'; then construir=no; fi
+          fi
+          echo "construir=$construir" >> "$GITHUB_OUTPUT"
+          echo "etiqueta=$etiqueta" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 2. Construir los .exe en Windows.
+  # ---------------------------------------------------------------------------
+  construir:
+    needs: decidir
+    if: needs.decidir.outputs.construir == 'si'
+    runs-on: windows-latest # Ordenador Windows de GitHub.
+    env:
+      EXPO_NO_TELEMETRY: 1 # No enviar estadísticas de uso de Expo.
+    steps:
+      # Windows cambia los saltos de línea al descargar el código; así los archivos quedan
+      # idénticos a los de la web publicada (misma huella) y el programa no pide actualizar sin motivo.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            escritorio/package-lock.json
+      # Sin programas de instalación de las librerías (como en la publicación de la web).
+      - run: npm ci --ignore-scripts
+      # Exporta la web, la copia a escritorio/web y construye instalador y portable.
+      - run: npm run escritorio:exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PERITAR-windows
+          path: escritorio/dist/*.exe
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 3. Adjuntar los .exe a la Release de la versión.
+  # ---------------------------------------------------------------------------
+  adjuntar:
+    needs: [decidir, construir]
+    if: needs.decidir.outputs.etiqueta != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Subir archivos a la Release (solo este trabajo).
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PERITAR-windows
+          path: exe
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ETIQUETA: ${{ needs.decidir.outputs.etiqueta }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          # Si la Release todavía no existe, se crea.
+          gh release view "$ETIQUETA" -R "$REPO" > /dev/null 2>&1 || gh release create "$ETIQUETA" -R "$REPO" --target "$COMMIT" --title "PERITAR ${ETIQUETA#v}" --notes "Ver CHANGELOG.md"
+          gh release upload "$ETIQUETA" exe/*.exe -R "$REPO" --clobber

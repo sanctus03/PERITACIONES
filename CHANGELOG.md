@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.3.0 · Versión de escritorio para Windows (.exe)
+
+*22 de diciembre de 2026*
+
+- **PERITAR como programa de Windows**: instalador y `.exe` portable con la app dentro, que funciona sin internet (ver `escritorio/README.md`).
+- Sus datos son aparte de los del navegador: para pasarlos, «Guardar copia de seguridad» y «Recuperar copia».
+- El programa se actualiza solo al publicar la web, conservando los datos.
+
+---
+
 ## 2.2.1 · Avisos de 1 semana y separación por días
 
 *22 de diciembre de 2026*

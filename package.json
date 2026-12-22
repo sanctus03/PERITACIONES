@@ -1,6 +1,6 @@
 {
   "name": "coches-para-cerrar",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -37,6 +37,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "web:exportar": "expo export -p web && node web-app/preparar-web-app.mjs",
+    "escritorio:exe": "npm run web:exportar && node escritorio/copiar-web.mjs && npm --prefix escritorio ci --ignore-scripts && npm --prefix escritorio run exe",
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint"

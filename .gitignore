@@ -43,6 +43,10 @@ coches-para-cerrar-copia-*.json
 *.xlsx
 *.ofx
 
+# Programa de Windows (escritorio/): copia de la web y lo construido.
+escritorio/web/
+escritorio/dist/
+
 # typescript
 *.tsbuildinfo
 
