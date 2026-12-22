@@ -1,0 +1,54 @@
+{
+  "name": "peritar-escritorio",
+  "productName": "PERITAR",
+  "version": "2.3.0",
+  "description": "PERITAR para Windows: la app web metida dentro de un programa de escritorio.",
+  "author": "PERITAR",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "exe": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "es.peritar.app",
+    "productName": "PERITAR",
+    "electronLanguages": [
+      "es"
+    ],
+    "publish": null,
+    "files": [
+      "main.js",
+      "actualizaciones.js",
+      "package.json",
+      "web/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "web/iconos/icono-512.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "differentialPackage": false,
+      "deleteAppDataOnUninstall": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "PERITAR-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PERITAR-${version}-portable.${ext}"
+    }
+  }
+}

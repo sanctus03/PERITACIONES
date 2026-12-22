@@ -20,6 +20,10 @@ Se guardan **solo en el dispositivo** donde usas la app (no hay servidor). Para 
 
 Abre la dirección en Safari, pulsa **Compartir → Añadir a pantalla de inicio**.
 
+## Programa para Windows
+
+Instalador y `.exe` portable con la app dentro (sin internet): ver [escritorio/README.md](escritorio/README.md).
+
 ## Para desarrolladores
 
 ```bash

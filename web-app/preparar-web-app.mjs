@@ -17,6 +17,8 @@
 //   5. Crea 404.html, una copia de index.html que GitHub Pages muestra cuando
 //      se abre directamente una dirección interna (por ejemplo /resumen).
 //   6. Crea .nojekyll para que GitHub Pages publique los archivos tal cual.
+//   7. Crea version-web.json: la lista de archivos publicados con sus huellas,
+//      que el programa de Windows (escritorio/) usa para actualizarse solo.
 //
 // Uso:   node web-app/preparar-web-app.mjs [carpeta]   (por defecto: dist)
 // =============================================================================
@@ -189,7 +191,7 @@ function listarArchivos(carpeta) {
   });
 }
 // Archivos que NO se guardan en el móvil: el propio service worker y archivos auxiliares.
-const EXCLUIDOS = new Set(['sw.js', '404.html', 'metadata.json', '.nojekyll']);
+const EXCLUIDOS = new Set(['sw.js', '404.html', 'metadata.json', '.nojekyll', 'version-web.json']);
 // Lista ordenada de archivos de la app que sí se guardan.
 const archivos = listarArchivos(DIST)
   .filter((ruta) => !EXCLUIDOS.has(ruta)) // Quitamos los excluidos.
@@ -214,6 +216,23 @@ const sw = plantilla
   .replace('/* __ARCHIVOS__ */ []', JSON.stringify(archivos.map(protegerRuta), null, 2)); // Archivos.
 // Guardamos el service worker en dist/sw.js.
 writeFileSync(join(DIST, 'sw.js'), sw);
+
+// -----------------------------------------------------------------------------
+// 7. version-web.json (actualización del programa de Windows)
+// -----------------------------------------------------------------------------
+// Lo lee escritorio/actualizaciones.js: si "version" cambia, descarga estos archivos y comprueba que cada
+// uno tiene el tamaño y la huella indicados. No está en la lista del service worker (arriba se excluye),
+// así que la web nunca guarda una copia vieja de él.
+const publicados = archivos.map((ruta) => {
+  // Contenido del archivo tal y como se publica.
+  const contenido = readFileSync(join(DIST, ruta));
+  // Su ruta, su huella completa y su tamaño.
+  return { ruta, sha256: createHash('sha256').update(contenido).digest('hex'), bytes: contenido.length };
+});
+// "version" combina la huella del service worker y la versión de app.json: así cambia también cuando solo
+// se sube el número de versión (que no aparece dentro de ningún archivo de la web).
+const versionWeb = createHash('sha256').update(`${version} ${expo.version}`).digest('hex').slice(0, 12);
+writeFileSync(join(DIST, 'version-web.json'), JSON.stringify({ version: versionWeb, versionApp: expo.version, archivos: publicados }, null, 2));
 
 // Resumen de lo hecho.
 console.log(`Web app preparada en ${DIST} (versión ${version}, ${archivos.length} archivos para usar sin conexión).`);
