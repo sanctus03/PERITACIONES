@@ -1,7 +1,7 @@
 {
   "name": "peritar-escritorio",
   "productName": "PERITAR",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "PERITAR para Windows: la app web metida dentro de un programa de escritorio.",
   "author": "PERITAR",
   "private": true,

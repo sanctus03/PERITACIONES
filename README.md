@@ -14,7 +14,9 @@ App web (antes «Coches para cerrar») para llevar los **coches pendientes de ce
 
 ## Tus datos
 
-Se guardan **solo en el dispositivo** donde usas la app (no hay servidor). Para pasarlos a otro dispositivo: **Datos → Guardar copia de seguridad** y, en el otro, **Datos → Recuperar copia**.
+Se guardan **siempre en el dispositivo** donde usas la app. Si además entras en una cuenta (**Datos → Internet**, con correo y contraseña), se sincronizan por internet entre la web y el programa de Windows; antes de la primera vez se hace una copia de seguridad. De los documentos adjuntos solo se sincroniza la ficha: el archivo se queda en cada equipo.
+
+Sin cuenta, para pasarlos a otro dispositivo: **Datos → Guardar copia de seguridad** y, en el otro, **Datos → Recuperar copia**.
 
 ## Instalarla en el iPhone
 

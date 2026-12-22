@@ -71,8 +71,8 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'", // Estilos: React Native Web los crea al vuelo (los estilos no ejecutan código).
   "img-src 'self' data: blob:", // Imágenes: de esta web o creadas en el propio móvil.
   "font-src 'self' data:", // Tipos de letra e iconos.
-  // Conexiones: solo con esta web (la app no envía datos a ningún servidor).
-  "connect-src 'self'",
+  // Conexiones: con esta web y con Supabase (sincronización por internet, solo si se entra en una cuenta).
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
   "worker-src 'self'", // Service worker: solo el nuestro.
   "manifest-src 'self'", // Manifiesto de la web app.
   "frame-src 'none'", // Marcos: ninguno.

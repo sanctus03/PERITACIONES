@@ -24,6 +24,10 @@ export async function guardarArchivo(nombre: string, texto: string, _tipo = 'app
   return resultado.action === Share.dismissedAction ? 'cancelado' : 'compartido';
 }
 
+// En la app nativa no hay descargas automáticas: no hace nada (la copia de antes de
+// sincronizar queda guardada dentro de la app).
+export async function descargarArchivo(_nombre: string, _texto: string, _tipo = 'application/json'): Promise<void> {}
+
 // En la app nativa no hay selector de archivos (devuelve siempre null).
 export async function elegirArchivo(): Promise<string | null> {
   // No hay archivo elegido.

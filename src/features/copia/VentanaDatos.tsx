@@ -1,7 +1,8 @@
 // =============================================================================
 // VENTANA "DATOS"
 // -----------------------------------------------------------------------------
-// Tres pestañas: talleres, coches y copia de seguridad, con tarjetas de acción.
+// Cuatro pestañas: talleres, coches, copia de seguridad (con tarjetas de acción)
+// e internet (sincronización).
 // Sin Alert.alert (no funciona en la web): las confirmaciones son botones de
 // dos pulsaciones dentro de la propia ventana.
 // =============================================================================
@@ -25,17 +26,21 @@ import { elegirArchivo, elegirArchivoBinario, guardarArchivo, PUEDE_RECUPERAR } 
 import { leerArchivoImportado } from '@/features/importar/leerArchivo';
 // Ventana para importar desde Excel, ODS, CSV o PDF.
 import { VentanaImportar } from '@/features/importar/VentanaImportar';
+// Sincronización por internet.
+import { PanelInternet } from '@/features/sincro/PanelInternet';
+import { useEstadoSincro } from '@/sincro/control';
 // Componentes y tema.
 import { Boton, Ventana } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 
 // Pestañas de la ventana.
-type Pestana = 'talleres' | 'coches' | 'copia';
+type Pestana = 'talleres' | 'coches' | 'copia' | 'internet';
 type NombreIcono = ComponentProps<typeof Ionicons>['name'];
 const PESTANAS: { clave: Pestana; texto: string; corto: string; icono: NombreIcono }[] = [
   { clave: 'talleres', texto: 'Talleres', corto: 'Talleres', icono: 'business-outline' },
   { clave: 'coches', texto: 'Coches', corto: 'Coches', icono: 'car-outline' },
   { clave: 'copia', texto: 'Copia de seguridad', corto: 'Copia', icono: 'shield-checkmark-outline' },
+  { clave: 'internet', texto: 'Internet', corto: 'Internet', icono: 'cloud-outline' },
 ];
 
 // Tarjeta de acción: icono de color, título y una línea de descripción.
@@ -75,6 +80,7 @@ export function TarjetaAccion({ titulo, descripcion, icono, color, fondoIcono, o
 // Propiedades.
 interface Props {
   visible: boolean; // ¿Se ve?
+  enInternet?: boolean; // Abrir en la pestaña «Internet».
   onCerrar: () => void; // Al cerrar.
   onBorrado: (texto: string, deshacer: () => void) => void; // Tras borrar datos (para ofrecer "Deshacer").
   onNuevoTaller: () => void; // Al pulsar "+ Taller nuevo".
@@ -82,7 +88,7 @@ interface Props {
 }
 
 // Ventana de datos.
-export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEditarTaller }: Props) {
+export function VentanaDatos({ visible, enInternet, onCerrar, onBorrado, onNuevoTaller, onEditarTaller }: Props) {
   // Colores.
   const { colores } = useTema();
   // Datos y acción de sustituir.
@@ -136,7 +142,12 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
       ? `${talleres.length} ${talleres.length === 1 ? 'taller' : 'talleres'} · ${enExcedencia.size} en excedencia`
       : pestana === 'coches'
         ? `${totales.coches} ${totales.coches === 1 ? 'coche' : 'coches'} · ${totales.semana} +1 semana · ${totales.quincena} +14 días · ${totales.mes} +1 mes · ${coches.filter((c) => c.pendienteTaller).length} conf. cierre · ${cerrados.length} en Cerrados`
-        : 'Guarda todos tus talleres, coches y documentos en un archivo';
+        : pestana === 'copia'
+          ? 'Guarda todos tus talleres, coches y documentos en un archivo'
+          : 'Los mismos datos en todos tus equipos';
+  // Con una cuenta abierta, lo que se borre o sustituya aquí pasa también a internet.
+  const conCuenta = useEstadoSincro((s) => s.correo !== '');
+  const dondeSeBorra = conCuenta ? ' de este dispositivo y de tu cuenta de internet (y de tus otros equipos)' : ' de este dispositivo';
 
   // Al abrir, limpiamos todo.
   useEffect(() => {
@@ -150,7 +161,8 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
     setBorrando(null);
     setImportando(false);
     setRecuperables(null);
-  }, [visible]);
+    if (enInternet) setPestanaEstado('internet');
+  }, [visible, enInternet]);
 
   // Muestra un mensaje.
   const avisar = (texto: string, error = false) => {
@@ -191,7 +203,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
       // La confirmación vive en la pestaña de copia.
       elegirPestana('copia');
       avisar(
-        `La copia tiene ${datos.talleres.length} talleres, ${datos.coches.length} coches y ${datos.cerrados?.length ?? 0} cerrados. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches, ${cerrados.length} cerrados).`,
+        `La copia tiene ${datos.talleres.length} talleres, ${datos.coches.length} coches y ${datos.cerrados?.length ?? 0} cerrados. Sustituirá los datos actuales (${talleres.length} talleres, ${coches.length} coches, ${cerrados.length} cerrados).${conCuenta ? ' El cambio pasará también a tu cuenta de internet.' : ''}`,
       );
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'No se pudo leer la copia.', true);
@@ -277,10 +289,10 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
       setBorrando(que);
       avisar(
         que === 'todo'
-          ? `Se borrarán ${talleres.length} talleres, ${coches.length} coches y ${cerrados.length} cerrados de este dispositivo. Pulsa otra vez para borrar.`
+          ? `Se borrarán ${talleres.length} talleres, ${coches.length} coches y ${cerrados.length} cerrados${dondeSeBorra}. Pulsa otra vez para borrar.`
           : que === 'cerrados'
-            ? `Se borrarán definitivamente los ${cerrados.length} coches de Cerrados (con sus documentos). Pulsa otra vez para borrar.`
-            : `Se borrarán ${coches.length} coches (los talleres y sus teléfonos se quedan). Pulsa otra vez para borrar.`,
+            ? `Se borrarán definitivamente los ${cerrados.length} coches de Cerrados (con sus documentos)${conCuenta ? dondeSeBorra : ''}. Pulsa otra vez para borrar.`
+            : `Se borrarán ${coches.length} coches (los talleres y sus teléfonos se quedan)${conCuenta ? dondeSeBorra : ''}. Pulsa otra vez para borrar.`,
       );
       return;
     }
@@ -337,7 +349,9 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
   return (
     <Ventana visible={visible} titulo="Datos" onCerrar={onCerrar} pie={<Boton texto="Cerrar" onPress={onCerrar} />}>
       <Text style={[estilos.texto, { color: colores.textoSecundario }]}>
-        Los datos se guardan solo en este dispositivo. Para pasarlos a otro, guarda una copia de seguridad y recupérala allí.
+        {conCuenta
+          ? 'Los datos se guardan en este dispositivo y en tu cuenta de internet.'
+          : 'Los datos se guardan en este dispositivo. Para pasarlos a otro, entra en «Internet» o guarda una copia de seguridad y recupérala allí.'}
       </Text>
       <View accessibilityRole="tablist" style={[estilos.pestanas, { backgroundColor: colores.relleno }]}>
         {PESTANAS.map((p) => {
@@ -450,6 +464,7 @@ export function VentanaDatos({ visible, onCerrar, onBorrado, onNuevoTaller, onEd
           <TarjetaAccion peligro titulo={borrando === 'todo' ? 'Pulsa otra vez para borrar todo' : 'Borrar todos los datos'} descripcion="Talleres, coches, cerrados y documentos de este dispositivo" icono="trash-outline" color={colores.grave} fondoIcono={colores.graveSuave} onPress={() => borrar('todo')} />
         </>
       ) : null}
+      {pestana === 'internet' ? <PanelInternet onRecuperada={onBorrado} /> : null}
       <VentanaImportar visible={importando} soloTalleres={soloTalleres} onCerrar={() => setImportando(false)} />
     </Ventana>
   );

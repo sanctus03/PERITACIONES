@@ -6,6 +6,19 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.4.0 · Sincronización por internet entre la web y el programa
+
+*22 de diciembre de 2026*
+
+- **Los mismos datos en todos tus equipos**: en **Datos → Internet** crea una cuenta con tu correo y una contraseña y entra con ella en la web, en el móvil y en el programa de Windows. Sin cuenta, la app funciona como siempre, solo en el equipo.
+- **Copia de seguridad automática** antes de sincronizar por primera vez: se descarga un archivo y queda además guardada en el equipo («Recuperar la copia de antes de sincronizar»).
+- Si en el equipo y en internet hay datos distintos, se pregunta. Al **juntar los dos**, los talleres con el mismo nombre y los coches con la misma matrícula no se repiten.
+- **Documentos adjuntos**: se sincroniza solo su ficha; el archivo se queda en cada equipo.
+- El programa de Windows la recibe actualizándose solo, sin reinstalar.
+- **Botón «Novedades»** en la cabecera: explica la sincronización y permite descargar el programa de Windows. En la web se abre solo la primera vez.
+
+---
+
 ## 2.3.0 · Versión de escritorio para Windows (.exe)
 
 *22 de diciembre de 2026*

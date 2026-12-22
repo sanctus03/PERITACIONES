@@ -31,6 +31,6 @@ Solo para pruebas: `PERITAR_URL_ACTUALIZACION` cambia la dirección de la que se
 
 ## Datos
 
-Se guardan en `%APPDATA%\PERITAR` (también con el portable) y **son distintos de los del navegador**. Ni las actualizaciones ni instalar un `.exe` nuevo (ni desinstalar) los borran. Para pasarlos: en la web, **Datos → Guardar copia de seguridad**; en el programa, **Datos → Recuperar copia**.
+Se guardan en `%APPDATA%\PERITAR` (también con el portable) y **son distintos de los del navegador** (salvo que entres con la misma cuenta en **Datos → Internet**). Ni las actualizaciones ni instalar un `.exe` nuevo (ni desinstalar) los borran. Para pasarlos: en la web, **Datos → Guardar copia de seguridad**; en el programa, **Datos → Recuperar copia**.
 
 Los `.exe` no están firmados: Windows puede avisar la primera vez («Más información → Ejecutar de todas formas»).

@@ -19,6 +19,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Datos y tema.
 import { useDatosCargados } from '@/datos/almacen';
 import { useTema } from '@/compartido/tema';
+// Sincronización por internet (solo si se ha entrado en una cuenta).
+import { iniciarSincro } from '@/sincro/control';
 
 // Mantenemos la pantalla de arranque hasta que los datos estén listos (si falla, no pasa nada).
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -35,6 +37,9 @@ export default function Raiz() {
     // Solo cuando están listos.
     if (cargados) SplashScreen.hideAsync().catch(() => {});
   }, [cargados]);
+
+  // La sincronización solo arranca con los datos del dispositivo ya leídos.
+  useEffect(() => (cargados ? iniciarSincro() : undefined), [cargados]);
 
   // Dibujo.
   return (
