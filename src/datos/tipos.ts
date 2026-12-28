@@ -46,6 +46,9 @@ export interface Coche {
   documentos?: Documento[]; // Documentos adjuntos (rehúse, peritación...). Ausente = ninguno.
   fechaCierre?: string; // Solo en los coches de «Cerrados»: día en que se cerró (AAAA-MM-DD). En los recuperados de una copia antigua, el día de esa copia (se puede cambiar a mano).
   nombreTaller?: string; // Solo en cerrados recuperados cuyo taller ya no existe (tallerId vacío): su nombre, para seguir mostrándolo.
+  franquicia?: number | 'sin'; // Importe de la franquicia en €, o 'sin'. Ausente = no se sabe.
+  franquiciaAceptada?: boolean; // true = franquicia aceptada (marcada a mano o leída de la carátula).
+  franquiciaNoAplica?: boolean; // true = la carátula dice que no se aplica la franquicia (no hay que cobrarla).
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 

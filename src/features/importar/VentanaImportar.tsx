@@ -101,6 +101,7 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
     setMensaje(
       `Añadidos ${r.talleresNuevos} talleres y ${r.cochesAnadidos} coches.` +
         (r.talleresUnidos > 0 ? ` ${r.talleresUnidos} ${r.talleresUnidos === 1 ? 'taller ya estaba' : 'talleres ya estaban'} y se ${r.talleresUnidos === 1 ? 'ha completado' : 'han completado'}.` : '') +
+        (r.franquiciasActualizadas ? ` Franquicia actualizada en ${r.franquiciasActualizadas} ${r.franquiciasActualizadas === 1 ? 'coche' : 'coches'}.` : '') +
         (r.cochesOmitidos > 0 ? ` ${r.cochesOmitidos} coches no se añadieron porque ya estaban en su taller.` : '') +
         (r.telefonosRellenados > 0 ? ` Se completó el teléfono de ${r.telefonosRellenados} ${r.telefonosRellenados === 1 ? 'taller' : 'talleres'}.` : ''),
     );

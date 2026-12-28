@@ -28,12 +28,13 @@ interface Props {
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
   onAbrirTaller: (id: string) => void; // Al tocar el nombre de un taller.
   onAlternarMarca: (id: string) => void; // Al pulsar «Conf. cierre» en una fila.
+  onAlternarFranquicia: (id: string) => void; // Al pulsar «FQ» en una fila.
   onGuardarObservaciones: (id: string, texto: string) => void; // Al guardar observaciones editadas en una fila.
   onAbrirDocumentos: (id: string) => void; // Al pulsar el clip de documentos de una fila.
 }
 
 // Vista «Avisos».
-export function VistaAvisos({ talleres, coches, busqueda, tabla, onAbrirCoche, onAbrirTaller, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function VistaAvisos({ talleres, coches, busqueda, tabla, onAbrirCoche, onAbrirTaller, onAlternarMarca, onAlternarFranquicia, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   const { colores } = useTema();
   const porId = new Map(talleres.map((t) => [t.id, t]));
   const enExcedencia = idsExcedencia(talleres);
@@ -94,6 +95,7 @@ export function VistaAvisos({ talleres, coches, busqueda, tabla, onAbrirCoche, o
                     tabla={tabla}
                     onPress={() => onAbrirCoche(coche.id)}
                     onAlternarMarca={() => onAlternarMarca(coche.id)}
+                    onAlternarFranquicia={() => onAlternarFranquicia(coche.id)}
                     onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
                     onAbrirDocumentos={() => onAbrirDocumentos(coche.id)}
                   />

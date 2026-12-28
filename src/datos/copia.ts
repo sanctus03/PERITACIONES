@@ -13,6 +13,7 @@ import { calcularTotales, compararPorEntrada, compararTexto, conFechaCierre, ext
 // Tipos de datos.
 import { idsDocumentos, textoTiposDocumentos, TIPOS_DOCUMENTO } from './documentos';
 import type { Coche, Datos, Documento, Taller } from './tipos';
+import { textoFranquicia } from './franquicia';
 
 // Marca que identifica las copias de esta app.
 export const MARCA_COPIA = 'coches-para-cerrar';
@@ -107,6 +108,10 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
       estado: texto(c.estado, 500),
       observaciones,
       creado: texto(c.creado, 40),
+      // Franquicia: importe en € o 'sin', y sus marcas (las copias antiguas no la traen).
+      ...(c.franquicia === 'sin' || (typeof c.franquicia === 'number' && Number.isFinite(c.franquicia) && c.franquicia >= 0) ? { franquicia: c.franquicia as number | 'sin' } : null),
+      ...(c.franquiciaAceptada === true ? { franquiciaAceptada: true } : null),
+      ...(c.franquiciaNoAplica === true ? { franquiciaNoAplica: true } : null),
       // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
       // Fecha de cierre (solo en «Cerrados»): la suya o, en copias de 1.9.1, el antiguo «cierreAproximado». Si no hay, queda '' y leerCopiaCompleta le pone la fecha de la copia.
@@ -191,7 +196,7 @@ function crearCsvCoches(datos: Datos, conFechaCierre: boolean): string {
   // Talleres por id.
   const porId = new Map(datos.talleres.map((t) => [t.id, t]));
   // Cabecera, con las columnas de la hoja (el número de siniestro va primero).
-  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'CONF. CIERRE', 'DOCUMENTOS', 'EXCEDENCIA TALLER', ...(conFechaCierre ? ['FECHA CIERRE'] : [])]];
+  const filas = [['Nº SINIESTRO', 'TALLER', 'TELÉFONO TALLER', 'MODELO', 'MATRÍCULA', 'TAXI DÍA LIBRE', 'FECHA ENTRADA', 'FECHA CITA', 'ESTADO TRAS SEMANA', 'OBSERVACIONES', 'FRANQUICIA', 'CONF. CIERRE', 'DOCUMENTOS', 'EXCEDENCIA TALLER', ...(conFechaCierre ? ['FECHA CIERRE'] : [])]];
   // Coches ordenados por taller y por fecha de entrada.
   const coches = [...datos.coches].sort((a, b) =>
     conFechaCierre
@@ -205,7 +210,7 @@ function crearCsvCoches(datos: Datos, conFechaCierre: boolean): string {
     // Fecha como dd-mm-aaaa.
     const fecha = c.fechaEntrada ? c.fechaEntrada.split('-').reverse().join('-') : '';
     // Fila.
-    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? c.nombreTaller ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [(c.fechaCierre ?? '').split('-').reverse().join('-')] : [])]);
+    filas.push([(c.siniestros ?? []).join(' / '), taller?.nombre ?? c.nombreTaller ?? '', taller?.telefono ?? '', c.modelo, c.matricula, c.taxiDiaLibre, fecha, c.fechaCita, c.estado, c.observaciones, textoFranquicia(c), c.pendienteTaller ? 'SÍ' : '', textoTiposDocumentos(c), taller?.excedencia ? 'SÍ' : '', ...(conFechaCierre ? [(c.fechaCierre ?? '').split('-').reverse().join('-')] : [])]);
   }
   // El "﻿" del principio hace que Excel reconozca los acentos.
   return '﻿' + filas.map((fila) => fila.map(celda).join(';')).join('\r\n');
