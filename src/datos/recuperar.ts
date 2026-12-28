@@ -20,7 +20,7 @@ export function claveCoche(coche: Pick<Coche, 'matricula' | 'modelo' | 'siniestr
   return modelo || siniestros ? `M:${modelo}|${siniestros}` : '';
 }
 
-// Taller actual que corresponde a un nombre del archivo (mismo nombre o parecido), o undefined.
+// Taller actual que corresponde a un nombre del archivo (mismo nombre o mismas palabras significativas), o undefined.
 function buscarTaller(nombre: string, actuales: Taller[]): Taller | undefined {
   if (!normalizar(nombre)) return undefined;
   const exacto = actuales.find((t) => normalizar(t.nombre) === normalizar(nombre));
