@@ -200,7 +200,7 @@ describe('importar', () => {
     expect(r.telefonosRellenados).toBe(1);
     expect(useAlmacen.getState().talleres.find((x) => x.nombre === 'BRASINCA')?.telefono).toBe('+34 999 / +34 111');
   });
-  it('añadir: une talleres de nombre parecido y completa fecha y observaciones del coche que ya estaba', () => {
+  it('añadir: une talleres con las mismas palabras y completa fecha y observaciones del coche que ya estaba', () => {
     const t = useAlmacen.getState().guardarTaller({ nombre: 'Monte Rally (Pepe)', telefono: '' });
     useAlmacen.getState().guardarCoche({ ...base, tallerId: t, matricula: '4499LLN', siniestros: [' 1 ', '2', '1'] });
     const r = useAlmacen.getState().importar(

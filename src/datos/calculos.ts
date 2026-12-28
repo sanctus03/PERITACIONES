@@ -666,33 +666,19 @@ export function palabrasDeTaller(nombre: string): string[] {
 }
 
 // Busca entre los talleres existentes el que corresponde a un nombre importado (o undefined si ninguno claro).
-// Casa si las palabras del más corto están todas en el más largo («SANYUS» y «SANYUS MOTOR»), o si la primera
-// palabra significativa es la misma y tiene 4 letras o más. Gana el que comparte más palabras; con empate no se
-// elige ninguno (mejor un taller nuevo que mezclar dos distintos).
+// Solo casa si las palabras significativas (ver palabrasDeTaller) son EXACTAMENTE las mismas en los dos nombres,
+// en cualquier orden: «Talleres Monte Rally» es «MONTE RALLY», pero «Sanyus Motor» no es «SANYUS». Ante la duda,
+// mejor un taller nuevo que mezclar dos distintos. Si casan dos o más talleres, no se elige ninguno.
 export function emparejarTaller(nombre: string, existentes: Pick<Taller, 'id' | 'nombre'>[]): string | undefined {
   // Palabras del nombre importado.
   const mias = palabrasDeTaller(nombre);
+  // Sin ninguna palabra que distinga, no se casa con nadie.
   if (mias.length === 0) return undefined;
-  // Mejor puntuación y quiénes la tienen.
-  let mejor = 0;
-  let ganadores: string[] = [];
-  for (const taller of existentes) {
+  // Talleres con el mismo conjunto de palabras (no hay repetidas: mismo número y todas dentro).
+  const iguales = existentes.filter((taller) => {
     const suyas = palabrasDeTaller(taller.nombre);
-    if (suyas.length === 0) continue;
-    // Palabras compartidas.
-    const comunes = mias.filter((p) => suyas.includes(p)).length;
-    if (comunes === 0) continue;
-    // ¿El conjunto más pequeño está dentro del otro?
-    const incluido = comunes === Math.min(mias.length, suyas.length);
-    // ¿Misma primera palabra significativa, de 4 letras o más?
-    const mismaPrimera = mias[0] === suyas[0] && mias[0].length >= 4;
-    if (!incluido && !mismaPrimera) continue;
-    // Nos quedamos con los que más comparten.
-    if (comunes > mejor) {
-      mejor = comunes;
-      ganadores = [taller.id];
-    } else if (comunes === mejor) ganadores.push(taller.id);
-  }
-  // Un solo ganador claro.
-  return ganadores.length === 1 ? ganadores[0] : undefined;
+    return suyas.length === mias.length && mias.every((p) => suyas.includes(p));
+  });
+  // Un solo candidato claro.
+  return iguales.length === 1 ? iguales[0].id : undefined;
 }

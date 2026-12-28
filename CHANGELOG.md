@@ -6,6 +6,12 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.5.1 · Talleres nuevos al leer carátulas
+
+*28 de diciembre de 2026*
+
+- Al importar una carátula, si el taller no existe se crea uno nuevo: ya no se une a otro que solo se llame parecido.
+
 ## 2.5.0 · Franquicia aceptada y arreglo de las notas rápidas
 
 *28 de diciembre de 2026*

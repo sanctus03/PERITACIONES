@@ -43,7 +43,7 @@ export type DatosCoche = Omit<Coche, 'id' | 'creado'>;
 // Qué ha pasado al importar datos.
 export interface ResultadoImportacion {
   talleresNuevos: number; // Talleres que no estaban y se han creado.
-  talleresUnidos: number; // Talleres del archivo que se han unido a uno que ya había (por el nombre exacto o parecido).
+  talleresUnidos: number; // Talleres del archivo que se han unido a uno que ya había (por el mismo nombre o las mismas palabras significativas).
   telefonosRellenados: number; // Talleres que ya estaban y a los que se ha puesto o completado el teléfono con el del archivo.
   cochesAnadidos: number; // Coches apuntados.
   cochesOmitidos: number; // Coches cuya matrícula ya estaba (en cualquier taller) y no se repiten.
@@ -491,7 +491,7 @@ export const useAlmacen = create<Almacen>()(
         let cochesAnadidos = 0;
         let cochesOmitidos = 0;
         let franquiciasActualizadas = 0;
-        // Talleres que ya había (solo con ellos se casan los nombres parecidos, no entre los nuevos).
+        // Talleres que ya había (solo con ellos se comparan las palabras del nombre, no entre los nuevos).
         const previos = [...talleres];
         // Talleres del archivo.
         for (const importado of datos.talleres) {
@@ -499,9 +499,9 @@ export const useAlmacen = create<Almacen>()(
           const limpio = limpiarTaller(importado);
           // Sin nombre no hay taller.
           if (!limpio.nombre) continue;
-          // ¿Ya existe? Con el mismo nombre, o con uno parecido («Talleres Monte Rally» y «MONTE RALLY»).
-          const idParecido = emparejarTaller(limpio.nombre, previos);
-          const existente = porNombre.get(normalizar(limpio.nombre)) ?? previos.find((t) => t.id === idParecido);
+          // ¿Ya existe? Con el mismo nombre, o con las mismas palabras significativas («Talleres Monte Rally» y «MONTE RALLY»).
+          const idEquivalente = emparejarTaller(limpio.nombre, previos);
+          const existente = porNombre.get(normalizar(limpio.nombre)) ?? previos.find((t) => t.id === idEquivalente);
           if (existente) {
             talleresUnidos++;
             // El archivo lo marca en excedencia: se activa (en «añadir» nunca se quita).
