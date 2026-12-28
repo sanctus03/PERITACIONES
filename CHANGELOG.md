@@ -6,6 +6,18 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.5.0 · Franquicia aceptada y arreglo de las notas rápidas
+
+*28 de diciembre de 2026*
+
+- **Franquicia en la lista**: cada coche tiene un botón «FQ» que marca la franquicia como aceptada sin entrar en el coche (con «Deshacer»). Si no tiene, pone «Sin FQ».
+- **Se rellena sola** al importar una carátula y al adjuntar su PDF al coche: importe, «sin franquicia», aceptada y «no se aplica». Un PDF nunca desmarca lo que hayas marcado.
+- La franquicia también se puede editar en el coche, se sincroniza y va en las copias de seguridad y en el CSV.
+- **Arreglado: al escribir una nota rápida se abría el expediente.** Pasaba al seleccionar texto y soltar el ratón fuera del campo, o al tocar la fila sin querer: ahora ese clic solo guarda la nota.
+- Lo que se está escribiendo ya no se pierde si la sincronización cambia la lista o si cambias de ventana, y las teclas «n» y «t» no abren formularios si estabas escribiendo.
+
+---
+
 ## 2.4.0 · Sincronización por internet entre la web y el programa
 
 *22 de diciembre de 2026*

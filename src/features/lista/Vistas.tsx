@@ -120,13 +120,14 @@ interface Props {
   onAbrirCoche: (id: string) => void; // Al tocar un coche.
   onAbrirTaller: (id: string) => void; // Al tocar el nombre de un taller.
   onAlternarMarca: (id: string) => void; // Al pulsar «Conf. cierre» en una fila.
+  onAlternarFranquicia: (id: string) => void; // Al pulsar «FQ» en una fila.
   onGuardarObservaciones: (id: string, texto: string) => void; // Al guardar observaciones editadas en una fila.
   onAbrirDocumentos: (id: string) => void; // Al pulsar el clip de documentos de una fila.
 }
 
 // Vista «Por taller»: una banda por taller (A–Z) con su nombre, «Excedencia», nº de coches y teléfono, y debajo sus
 // coches por fecha de entrada. El orden es fijo: aquí no se ordena por columnas (para eso está «Coches»).
-export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, mostrarVacios, onAbrirCoche, onAbrirTaller, onNuevoCoche, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Omit<Props, 'orden' | 'onOrden'> & {
+export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, mostrarVacios, onAbrirCoche, onAbrirTaller, onNuevoCoche, onAlternarMarca, onAlternarFranquicia, onGuardarObservaciones, onAbrirDocumentos }: Omit<Props, 'orden' | 'onOrden'> & {
   mostrarVacios: boolean; // ¿Se ven los talleres sin coches?
   onNuevoCoche: (tallerId: string) => void; // Al pulsar «+ Coche» en un taller.
 }) {
@@ -196,6 +197,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, most
               tabla={tabla}
               onPress={() => onAbrirCoche(coche.id)}
               onAlternarMarca={() => onAlternarMarca(coche.id)}
+              onAlternarFranquicia={() => onAlternarFranquicia(coche.id)}
               onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
               onAbrirDocumentos={() => onAbrirDocumentos(coche.id)}
             />
@@ -207,7 +209,7 @@ export function VistaPorTaller({ talleres, coches, busqueda, tabla, filtro, most
 }
 
 // La tabla única de coches abiertos.
-export function VistaCoches({ talleres, coches, busqueda, tabla, filtro, orden, onOrden, onAbrirCoche, onAbrirTaller, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function VistaCoches({ talleres, coches, busqueda, tabla, filtro, orden, onOrden, onAbrirCoche, onAbrirTaller, onAlternarMarca, onAlternarFranquicia, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Talleres por id.
@@ -245,6 +247,7 @@ export function VistaCoches({ talleres, coches, busqueda, tabla, filtro, orden, 
               tabla={tabla}
               onPress={() => onAbrirCoche(coche.id)}
               onAlternarMarca={() => onAlternarMarca(coche.id)}
+              onAlternarFranquicia={() => onAlternarFranquicia(coche.id)}
               onGuardarObservaciones={(texto) => onGuardarObservaciones(coche.id, texto)}
               onAbrirDocumentos={() => onAbrirDocumentos(coche.id)}
             />

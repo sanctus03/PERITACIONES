@@ -20,6 +20,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAlmacen } from '@/datos/almacen';
 import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaCita, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoDiasBase, textoSiniestros } from '@/datos/calculos';
 import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
+import { leerImporte } from '@/datos/franquicia';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
 import { SeccionDocumentos } from '@/features/documentos/SeccionDocumentos';
@@ -69,6 +70,10 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const [cita, setCita] = useState('');
   const [estado, setEstado] = useState('');
   const [observaciones, setObservaciones] = useState('');
+  // Franquicia: texto (importe, «sin» o vacío) y marcas.
+  const [franquicia, setFranquicia] = useState('');
+  const [aceptada, setAceptada] = useState(false);
+  const [noAplica, setNoAplica] = useState(false);
   // Error y confirmación de cerrar.
   const [error, setError] = useState('');
   const [confirmarCerrar, setConfirmarCerrar] = useState(false);
@@ -97,6 +102,19 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setConfirmarCerrar(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir.
   }, [visible, id, tallerInicial]);
+
+  // La franquicia se rellena al abrir y también si cambia mientras tanto (al adjuntar un PDF desde aquí).
+  const actual = id ? coches.find((c) => c.id === id) : undefined;
+  const fqValor = actual?.franquicia;
+  const fqAceptada = !!actual?.franquiciaAceptada;
+  const fqNoAplica = !!actual?.franquiciaNoAplica;
+  useEffect(() => {
+    if (!visible) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- copiar lo guardado en los campos es intencionado.
+    setFranquicia(fqValor === undefined ? '' : String(fqValor).replace('.', ','));
+    setAceptada(fqAceptada);
+    setNoAplica(fqNoAplica);
+  }, [visible, id, fqValor, fqAceptada, fqNoAplica]);
 
   // Taller elegido.
   const taller = talleres.find((t) => t.id === tallerId);
@@ -143,6 +161,10 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const guardar = () => {
     // La fecha debe entenderse.
     if (fechaLeida === null) return setError('Revisa la fecha de entrada.');
+    // Franquicia: vacío, «sin» o un importe.
+    const fqTexto = franquicia.trim();
+    const fq = !fqTexto ? undefined : /^sin/i.test(fqTexto) ? ('sin' as const) : leerImporte(fqTexto);
+    if (fq === null) return setError('Revisa la franquicia: un importe (300), «sin» o nada.');
     try {
       // Taller: el elegido o uno nuevo.
       let idTaller = tallerId;
@@ -151,7 +173,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       if (!idTaller) return setError('Elige el taller.');
       // Guardamos el coche.
       guardarCoche(
-        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones },
+        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica },
         id ?? undefined,
       );
       // Si se creó el taller pero falló algo después, al menos queda elegido.
@@ -288,6 +310,15 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       <View style={estilos.dosColumnas}>
         <Campo etiqueta="Fecha cita" value={cita} onChangeText={setCita} ayuda={ayudaCita} placeholder="LUNES 14-12, PEND. ACEPTAR FRANQUICIA…" autoCapitalize="characters" />
         <Campo etiqueta="Estado tras semana" value={estado} onChangeText={setEstado} autoCapitalize="characters" />
+      </View>
+      {/* ---------- Franquicia (se rellena sola al importar o adjuntar la carátula) ---------- */}
+      <View style={estilos.bloque}>
+        <Campo etiqueta="Franquicia (€)" value={franquicia} onChangeText={setFranquicia} placeholder="300, sin…" />
+        <View style={estilos.chips}>
+          <Chip texto="Sin franquicia" activo={/^sin/i.test(franquicia.trim())} onPress={() => setFranquicia(/^sin/i.test(franquicia.trim()) ? '' : 'sin')} />
+          <Chip texto="Aceptada" activo={aceptada} onPress={() => setAceptada(!aceptada)} />
+          <Chip texto="No se aplica" activo={noAplica} onPress={() => setNoAplica(!noAplica)} />
+        </View>
       </View>
       <Campo etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />
       {/* ---------- Documentos (rehúse, peritación...). Solo en la web; en un coche nuevo, tras guardarlo. ---------- */}

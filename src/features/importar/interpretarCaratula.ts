@@ -14,7 +14,8 @@
 //   - «Vehículo:» de la Póliza → modelo (hasta la primera palabra con cifras).
 //   - «Uso:» de la Póliza → taxi (TAXI, AUTOTAXI, SERVICIO PÚBLICO): el modelo lleva «TAXI »
 //     delante. El día libre NO se calcula: se pone a mano.
-// Nunca se leen nombres de personas, datos de la póliza, direcciones ni daños, ni
+//   - Franquicia: «Cobertura:», «Franquicias:» y las observaciones (ver datos/franquicia.ts).
+// Nunca se guardan nombres de personas, datos de la póliza, direcciones ni daños, ni
 // nada de la sección «Vehículo Contrario» (el coche de la otra parte).
 // Todo son funciones puras (sin pdf.js): se prueban con texto inventado.
 // =============================================================================
@@ -22,6 +23,8 @@
 // Fechas, matrículas y siniestros.
 import { crearId, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
+// Franquicia (cobertura y aceptación).
+import { aplicarLectura, leerFranquicia } from '@/datos/franquicia';
 // Tipos de página y resultado.
 import type { PaginaPdf } from './interpretarPdf';
 import { quitarFormaLegal, type ResultadoImportar } from './leerTabla';
@@ -83,11 +86,12 @@ interface Ficha {
   telefono: string; // Teléfono del taller.
   modelo: string; // Marca y modelo.
   taxi: boolean; // «Uso:» de la póliza es taxi.
+  lineas: string[]; // Las líneas de esta carátula (de ellas se lee la franquicia).
 }
 
 // Ficha vacía.
 function fichaVacia(): Ficha {
-  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false };
+  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false, lineas: [] };
 }
 
 // Nombre de taller: sin paréntesis finales («(Calidad MMT)»), sin S.L./S.A. y en mayúsculas.
@@ -168,6 +172,7 @@ export function leerFichas(lineas: string[]): Ficha[] {
         enTaller = false;
       }
     }
+    actual.lineas.push(linea);
     // Entramos en el vehículo contrario: nada de lo que siga es del coche a peritar.
     // Solo cuenta la cabecera real: línea que EMPIEZA por «Vehículo Contrario» (V y C mayúsculas).
     // Si no, el texto libre del siniestro («el vehículo contrario sale marcha atrás...», «POR PARTE
@@ -237,12 +242,17 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
     if (fecha === null) avisos.push(`Fecha no entendida en ${matricula}: «${bruta}»`);
     const entrada = fecha ?? '';
     const siniestros = f.expediente ? [f.expediente] : [];
+    // Franquicia que dice esta carátula.
+    const franquicia = leerFranquicia(f.lineas.join('\n'));
     // ¿Ya había una carátula de este coche?
     const previo = porMatricula.get(matricula);
     if (previo) {
       previo.siniestros = unirSiniestros(previo.siniestros, siniestros);
       if (entrada && (!previo.fechaEntrada || entrada < previo.fechaEntrada)) previo.fechaEntrada = entrada;
       if (!previo.modelo) previo.modelo = modeloDe(f);
+      // Varios siniestros: un importe gana a «sin franquicia» y las marcas se suman.
+      if (franquicia.franquicia === 'sin' && previo.franquicia !== undefined) delete franquicia.franquicia;
+      Object.assign(previo, aplicarLectura(previo, franquicia).coche);
       continue;
     }
     // Taller (o «SIN TALLER»), con su teléfono si lo trae.
@@ -266,6 +276,7 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       observaciones: '',
       creado: ahora,
     };
+    Object.assign(coche, aplicarLectura(coche, franquicia).coche);
     coches.push(coche);
     porMatricula.set(matricula, coche);
   }

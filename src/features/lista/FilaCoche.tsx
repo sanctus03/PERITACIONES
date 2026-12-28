@@ -3,13 +3,14 @@
 // -----------------------------------------------------------------------------
 // Una fila de la lista, como una fila de la hoja. En pantallas anchas
 // (ordenador) se ve como tabla, con columnas; en el móvil, como ficha
-// compacta. Al tocarla se abre el coche para editarlo.
+// compacta. Al tocarla se abre el coche para editarlo (salvo mientras se
+// escribe una nota).
 // También está aquí la "pastilla" de aviso (pasada 1 semana / pasado 1 mes).
 // =============================================================================
 
 // Componentes básicos.
 import { Ionicons } from '@expo/vector-icons';
-import { useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 // Cálculos de fechas y avisos.
@@ -20,6 +21,10 @@ import type { Coche, Taller } from '@/datos/tipos';
 import { ESPACIO, useTema, type Colores } from '@/compartido/tema';
 // Documentos adjuntos.
 import { puedeAdjuntar } from '@/datos/documentos';
+// Franquicia.
+import { textoImporte } from '@/datos/franquicia';
+// Nota que se está escribiendo (vive fuera de la fila).
+import { apuntarNota, empezarNota, escribirNota, filaBloqueada, terminarNota, useNotaEnEdicion } from './notaEnEdicion';
 
 // Color (y fondo suave) de cada aviso: naranja la semana, naranja rojizo los 14 días, rojo el mes y "sin fecha".
 function coloresAviso(aviso: NonNullable<Aviso>, colores: Colores): { color: string; suave: string } {
@@ -45,6 +50,8 @@ export function PastillaAviso({ aviso }: { aviso: Aviso }) {
 
 // Texto de la marca «conf. cierre» que sale en las filas marcadas.
 const TEXTO_ESPERA = 'Conf. cierre';
+// Verde de «franquicia aceptada» (se lee con texto blanco en claro y en oscuro).
+const VERDE_FQ = '#1F7A45';
 // Ancho fijo de la columna del botón «Conf. cierre» en la tabla.
 const ANCHO_MARCA = 112;
 
@@ -105,29 +112,87 @@ export function BotonDocumentos({ coche, onPress }: { coche: Coche; onPress: () 
   );
 }
 
+// Botón «FQ» (franquicia): se pulsa sin abrir el coche y marca o desmarca «aceptada».
+// «Sin FQ» es solo un rótulo discreto.
+function BotonFranquicia({ coche, onPress }: { coche: Coche; onPress: () => void }) {
+  const { colores } = useTema();
+  const marcada = !!coche.franquiciaAceptada || !!coche.franquiciaNoAplica;
+  if (coche.franquicia === 'sin' && !marcada) return <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Sin FQ</Text>;
+  const importe = typeof coche.franquicia === 'number' ? textoImporte(coche.franquicia) : '';
+  const texto = coche.franquiciaAceptada ? '✓ FQ aceptada' : coche.franquiciaNoAplica ? '✓ FQ no aplica' : `FQ ${importe}`.trim();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={marcada ? `Quitar la marca: ${texto.replace('✓ ', '')}` : `Marcar franquicia aceptada${importe ? ` (${importe})` : ''}`}
+      accessibilityState={{ selected: marcada }}
+      hitSlop={6}
+      onPress={(e) => {
+        // Que el toque no llegue a la fila (no abrir el formulario).
+        e.stopPropagation();
+        onPress();
+      }}
+      style={[estilos.botonEspera, marcada ? { backgroundColor: VERDE_FQ, borderColor: VERDE_FQ } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
+    >
+      <Text style={[estilos.textoEspera, { color: marcada ? '#FFFFFF' : colores.textoSecundario }]} numberOfLines={1}>
+        {texto}
+      </Text>
+    </Pressable>
+  );
+}
+
+// Filas cuya nota está en pantalla (para saber si, al rehacerse la lista, alguna sigue mostrando el campo).
+const notasMontadas = new Map<string, number>();
+
 // Observaciones editables en la propia lista. Tocar el texto (o «+ nota» si está vacío) lo convierte en un
 // campo de texto: Intro o salir del campo guarda, Escape cancela (en web). No abre el formulario del coche.
-function Nota({ valor, onGuardar, estilo }: { valor: string; onGuardar: (texto: string) => void; estilo: object }) {
+// Lo que se escribe vive fuera de la fila (notaEnEdicion.ts): si la fila se vuelve a crear, no se pierde.
+function Nota({ cocheId, valor, onGuardar, estilo }: { cocheId: string; valor: string; onGuardar: (texto: string) => void; estilo: object }) {
   // Colores.
   const { colores } = useTema();
-  // ¿Se está editando y qué se lleva escrito?
-  const [editando, setEditando] = useState(false);
-  const [borrador, setBorrador] = useState('');
-  // Para no guardar dos veces (Intro y luego la salida del campo) ni guardar al cancelar.
-  const terminado = useRef(false);
+  // ¿Se está editando ESTA nota? (las demás filas no se redibujan al teclear).
+  const editando = useNotaEnEdicion((s) => s.cocheId === cocheId);
+  const borrador = useNotaEnEdicion((s) => (s.cocheId === cocheId ? s.borrador : ''));
+  // Última forma de guardar (para usarla si la fila desaparece).
+  const guardarRef = useRef(onGuardar);
+  useEffect(() => {
+    guardarRef.current = onGuardar;
+  });
 
-  // Empieza a editar.
-  const empezar = () => {
-    terminado.current = false;
-    setBorrador(valor);
-    setEditando(true);
-  };
+  // Si la nota se queda sin fila (el coche sale de la lista), se guarda lo escrito.
+  useEffect(() => {
+    notasMontadas.set(cocheId, (notasMontadas.get(cocheId) ?? 0) + 1);
+    return () => {
+      notasMontadas.set(cocheId, (notasMontadas.get(cocheId) ?? 1) - 1);
+      // Se espera un instante: al moverse de grupo, la fila nueva aparece enseguida.
+      setTimeout(() => {
+        if (notasMontadas.get(cocheId)) return;
+        const texto = terminarNota(cocheId, true);
+        if (texto !== null) guardarRef.current(texto);
+      }, 0);
+    };
+  }, [cocheId]);
+
   // Termina: con guardar=true se guarda (solo si cambió); si no, se descarta.
   const terminar = (guardar: boolean) => {
-    if (terminado.current) return;
-    terminado.current = true;
-    setEditando(false);
-    if (guardar && borrador.trim() !== valor.trim()) onGuardar(borrador);
+    const texto = terminarNota(cocheId, guardar);
+    if (texto !== null) onGuardar(texto);
+  };
+
+  // El campo pierde el foco.
+  const alSalir = (e: { target?: unknown }) => {
+    if (Platform.OS === 'web') {
+      const campo = e.target as HTMLElement | undefined;
+      // La fila se está rehaciendo: el campo nuevo sigue con lo escrito.
+      if (campo && campo.isConnected === false) return;
+      // Se ha cambiado de ventana (el campo sigue siendo el activo): se guarda, pero se sigue editando,
+      // y al volver el cursor está donde estaba (antes, las teclas caían en la app).
+      if (campo && document.activeElement === campo) {
+        const texto = apuntarNota(cocheId);
+        if (texto !== null) onGuardar(texto);
+        return;
+      }
+    }
+    terminar(true);
   };
 
   // Editando: campo de una línea. El contenedor Pressable frena los toques para que no lleguen a la fila.
@@ -138,9 +203,9 @@ function Nota({ valor, onGuardar, estilo }: { valor: string; onGuardar: (texto: 
           accessibilityLabel="Observaciones"
           autoFocus
           value={borrador}
-          onChangeText={setBorrador}
+          onChangeText={escribirNota}
           onSubmitEditing={() => terminar(true)}
-          onBlur={() => terminar(true)}
+          onBlur={alSalir}
           onKeyPress={(e) => {
             // Escape cancela (solo hay teclado en la web).
             if (Platform.OS === 'web' && e.nativeEvent.key === 'Escape') terminar(false);
@@ -157,14 +222,14 @@ function Nota({ valor, onGuardar, estilo }: { valor: string; onGuardar: (texto: 
   // Con texto: se ve y, al tocarlo, se edita.
   if (valor) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Observaciones: ${valor}. Tocar para editar`} onPress={(e) => { e.stopPropagation(); empezar(); }} style={estilos.nota}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Observaciones: ${valor}. Tocar para editar`} onPress={(e) => { e.stopPropagation(); empezarNota(cocheId, valor); }} style={estilos.nota}>
         <Text style={estilo}>{valor}</Text>
       </Pressable>
     );
   }
   // Vacío: pequeño «+ nota».
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Añadir observaciones" hitSlop={6} onPress={(e) => { e.stopPropagation(); empezar(); }} style={estilos.nota}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Añadir observaciones" hitSlop={6} onPress={(e) => { e.stopPropagation(); empezarNota(cocheId, valor); }} style={estilos.nota}>
       <Text style={[estilos.pequeno, { color: colores.primario, fontWeight: '600' }]}>+ nota</Text>
     </Pressable>
   );
@@ -241,12 +306,13 @@ interface Props {
   tabla: boolean; // ¿Pantalla ancha (tabla)?
   onPress: () => void; // Al tocarla.
   onAlternarMarca: () => void; // Al pulsar «Conf. cierre» (marca o desmarca).
+  onAlternarFranquicia: () => void; // Al pulsar el botón «FQ».
   onGuardarObservaciones: (texto: string) => void; // Al guardar las observaciones editadas en la propia fila.
   onAbrirDocumentos: () => void; // Al pulsar el clip de documentos.
 }
 
 // Fila de un coche.
-export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, excedencia = false, tabla, onPress, onAlternarMarca, onGuardarObservaciones, onAbrirDocumentos }: Props) {
+export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, excedencia = false, tabla, onPress, onAlternarMarca, onAlternarFranquicia, onGuardarObservaciones, onAbrirDocumentos }: Props) {
   // Colores.
   const { colores } = useTema();
   // Días y aviso.
@@ -317,6 +383,18 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
   // Texto de accesibilidad: todo lo importante en una frase.
   const descripcion = `${coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(', ')}, ` : ''}${coche.modelo} ${coche.matricula}${dias !== null && !excedencia ? `, ${origen === 'cita' ? '' : 'entrada '}${textoDiasBase(dias, origen)}` : ''}${aviso ? `, ${TEXTO_AVISO[aviso]}` : ''}${excedencia ? ', Excedencia' : ''}${marcado ? `, ${TEXTO_ESPERA}` : ''}`;
 
+  // Tocar la fila abre el coche, salvo si el clic era para salir de una nota (o seleccionando su texto se
+  // ha soltado fuera del campo): entonces solo se guarda la nota.
+  const abrir = () => {
+    if (!filaBloqueada()) return onPress();
+    // La fila se ha quedado con el foco: se le quita, para que un espacio o un Intro de quien sigue
+    // escribiendo no abra el coche. (Si el foco sigue en el campo de la nota, no se toca.)
+    if (Platform.OS === 'web') {
+      const activo = document.activeElement as HTMLElement | null;
+      if (activo && activo.tagName !== 'INPUT') activo.blur();
+    }
+  };
+
   // Vista de tabla (ordenador).
   if (tabla) {
     // Dibujo.
@@ -324,7 +402,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={descripcion}
-        onPress={onPress}
+        onPress={abrir}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
           estilos.fila,
           { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed || !!hovered) },
@@ -351,11 +429,12 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
           {coche.estado ? <Text style={estiloSecundario}>{coche.estado}</Text> : null}
         </View>
         <View style={{ flex: peso('observaciones') }}>
-          <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
+          <Nota cocheId={coche.id} valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
         </View>
         {/* Botón «Conf. cierre» y clip de documentos (no abren el formulario). */}
         <View style={{ width: ANCHO_MARCA, gap: ESPACIO.xs }}>
           <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+          <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
           <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
         </View>
       </Pressable>
@@ -367,7 +446,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={descripcion}
-      onPress={onPress}
+      onPress={abrir}
       style={({ pressed }) => [
         estilos.ficha,
         { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed) },
@@ -379,6 +458,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
           {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}
         </Text>
         <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
+        <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
         <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
       </View>
       {etiquetaEspera}
@@ -424,7 +504,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
       {/* Días exactos con el color del aviso. */}
       <Text style={[estilos.dias, { color: excedencia ? colores.textoSecundario : colorDias }]}>{excedencia ? 'Excedencia' : textoDiasExactos(dias, origen)}</Text>
       {coche.estado ? <Text style={estiloTexto}>{coche.estado}</Text> : null}
-      <Nota valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
+      <Nota cocheId={coche.id} valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
       {aviso && aviso !== 'sin-fecha' ? <PastillaAviso aviso={aviso} /> : null}
     </Pressable>
   );

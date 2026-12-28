@@ -29,6 +29,8 @@ import { conFechaCierre, emparejarTaller, crearId, extraerSiniestrosDeObservacio
 import type { Coche, Datos, Documento, Taller } from './tipos';
 // Archivos de los documentos adjuntos (IndexedDB).
 import { almacenBlobs, idsDocumentos } from './documentos';
+// Franquicia.
+import { aplicarLectura, type CamposFranquicia, type LecturaFranquicia } from './franquicia';
 // Recuperar cerrados de una copia antigua.
 import { planificarRecuperacion } from './recuperar';
 
@@ -45,6 +47,7 @@ export interface ResultadoImportacion {
   telefonosRellenados: number; // Talleres que ya estaban y a los que se ha puesto o completado el teléfono con el del archivo.
   cochesAnadidos: number; // Coches apuntados.
   cochesOmitidos: number; // Coches cuya matrícula ya estaba (en cualquier taller) y no se repiten.
+  franquiciasActualizadas?: number; // Coches que ya estaban y cuya franquicia ha cambiado con el archivo.
 }
 
 // Todo lo que ofrece el almacén.
@@ -61,6 +64,12 @@ interface Almacen extends Omit<Datos, 'cerrados'> {
   guardarCoche: (datos: DatosCoche, id?: string) => string;
   // Marca o desmarca un coche como «se puede cerrar, espera confirmación del taller». Devuelve la marca nueva (o undefined si el coche no existe).
   alternarPendienteTaller: (id: string) => boolean | undefined;
+  // Botón «FQ» de la fila: marca la franquicia como aceptada o quita la marca. Devuelve cómo estaba, para deshacer.
+  alternarFranquicia: (id: string) => CamposFranquicia | undefined;
+  // Deja las marcas de franquicia como estaban (deshacer).
+  ponerFranquicia: (id: string, campos: CamposFranquicia) => void;
+  // Aplica lo leído de un PDF (nunca desmarca). Devuelve true si ha cambiado algo.
+  aplicarFranquicia: (id: string, lectura: LecturaFranquicia) => boolean;
   // Cambia la fecha de cierre (AAAA-MM-DD) de un coche de «Cerrados». Devuelve la anterior para poder deshacer (undefined si no existe o la fecha no es válida).
   cambiarFechaCierre: (id: string, fecha: string) => string | undefined;
   // Cambia solo las observaciones de un coche (sin abrir el formulario). Devuelve las anteriores para poder deshacer (undefined si no existe).
@@ -147,6 +156,21 @@ function limpiarTaller(datos: Omit<Taller, 'id'>): Omit<Taller, 'id'> {
   return { nombre: datos.nombre.trim().replace(/\s+/g, ' ').toUpperCase(), telefono: datos.telefono.trim(), ...(datos.excedencia === true ? { excedencia: true } : null) };
 }
 
+// Los campos de franquicia que tengan valor (sin guardar «false» ni «undefined»).
+function limpiarFranquicia({ franquicia, franquiciaAceptada, franquiciaNoAplica }: CamposFranquicia): CamposFranquicia {
+  return {
+    ...(franquicia !== undefined ? { franquicia } : null),
+    ...(franquiciaAceptada ? { franquiciaAceptada: true } : null),
+    ...(franquiciaNoAplica ? { franquiciaNoAplica: true } : null),
+  };
+}
+
+// Un coche con estas marcas de franquicia (quita las que no estén).
+function conFranquicia(coche: Coche, campos: CamposFranquicia): Coche {
+  const { franquicia: _f, franquiciaAceptada: _a, franquiciaNoAplica: _n, ...resto } = coche;
+  return { ...resto, ...limpiarFranquicia(campos) };
+}
+
 // Limpia los datos de un coche.
 function limpiarCoche(datos: DatosCoche): DatosCoche {
   // Mayúsculas como en la hoja; las observaciones se dejan como se escriban.
@@ -161,6 +185,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
     fechaCita: datos.fechaCita.trim().toUpperCase(),
     estado: datos.estado.trim().toUpperCase(),
     observaciones: datos.observaciones.trim(),
+    ...limpiarFranquicia(datos),
   };
 }
 
@@ -287,7 +312,9 @@ export const useAlmacen = create<Almacen>()(
         const marca = datos.pendienteTaller ?? anterior?.pendienteTaller;
         // Igual con los documentos: se gestionan aparte y el formulario no los toca.
         const documentos = anterior?.documentos?.length ? anterior.documentos : undefined;
-        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...(marca ? { pendienteTaller: true } : null), ...(documentos ? { documentos } : null) };
+        // Franquicia: si quien guarda no dice nada de ella, se conserva la que tenía.
+        const anteriorFranquicia = anterior && !('franquicia' in datos) && !('franquiciaAceptada' in datos) ? limpiarFranquicia(anterior) : null;
+        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...anteriorFranquicia, ...(marca ? { pendienteTaller: true } : null), ...(documentos ? { documentos } : null) };
         // Sustituimos o añadimos.
         set((estado) => ({ coches: anterior ? estado.coches.map((c) => (c.id === idFinal ? coche : c)) : [...estado.coches, coche] }));
         // Devolvemos el id.
@@ -302,6 +329,25 @@ export const useAlmacen = create<Almacen>()(
         const nueva = !coche.pendienteTaller;
         set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, pendienteTaller: nueva } : c)) }));
         return nueva;
+      },
+
+      alternarFranquicia: (id) => {
+        const coche = get().coches.find((c) => c.id === id);
+        if (!coche) return undefined;
+        // Con alguna marca (aceptada o no se aplica) se quita; sin marca, se pone aceptada.
+        const marcada = coche.franquiciaAceptada || coche.franquiciaNoAplica;
+        get().ponerFranquicia(id, { franquicia: coche.franquicia, ...(marcada ? null : { franquiciaAceptada: true }) });
+        return limpiarFranquicia(coche);
+      },
+
+      ponerFranquicia: (id, campos) => set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? conFranquicia(c, campos) : c)) })),
+
+      aplicarFranquicia: (id, lectura) => {
+        const coche = get().coches.find((c) => c.id === id);
+        if (!coche) return false;
+        const resultado = aplicarLectura(coche, lectura);
+        if (resultado.cambiado) set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? resultado.coche : c)) }));
+        return resultado.cambiado;
       },
 
       guardarObservaciones: (id, texto) => {
@@ -444,6 +490,7 @@ export const useAlmacen = create<Almacen>()(
         let telefonosRellenados = 0;
         let cochesAnadidos = 0;
         let cochesOmitidos = 0;
+        let franquiciasActualizadas = 0;
         // Talleres que ya había (solo con ellos se casan los nombres parecidos, no entre los nuevos).
         const previos = [...talleres];
         // Talleres del archivo.
@@ -527,7 +574,10 @@ export const useAlmacen = create<Almacen>()(
             if (!actual.taxiDiaLibre && limpio.taxiDiaLibre) completado.taxiDiaLibre = limpio.taxiDiaLibre;
             // Los siniestros se suman a los que ya tenía (sin repetir).
             completado.siniestros = unirSiniestros(actual.siniestros ?? [], limpio.siniestros);
-            coches[posicion] = completado;
+            // Franquicia del archivo (carátula): se aplica sin desmarcar nada.
+            const conLectura = aplicarLectura(completado, { franquicia: limpio.franquicia, aceptada: !!limpio.franquiciaAceptada, noAplica: !!limpio.franquiciaNoAplica });
+            if (conLectura.cambiado) franquiciasActualizadas++;
+            coches[posicion] = conLectura.coche;
             cochesOmitidos++;
             continue;
           }
@@ -544,7 +594,7 @@ export const useAlmacen = create<Almacen>()(
         // Guardamos.
         set({ talleres: talleresFinales, coches });
         // Totales.
-        return { talleresNuevos, talleresUnidos, telefonosRellenados, cochesAnadidos, cochesOmitidos };
+        return { talleresNuevos, talleresUnidos, telefonosRellenados, cochesAnadidos, cochesOmitidos, ...(franquiciasActualizadas ? { franquiciasActualizadas } : null) };
       },
     }),
     {

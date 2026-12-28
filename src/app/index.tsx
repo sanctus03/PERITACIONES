@@ -7,7 +7,8 @@
 // formularios, la ventana de datos y la de novedades (en la web se abre sola la
 // primera vez). Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
-// En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo.
+// En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo
+// (solo si no se estaba escribiendo: ver compartido/atajos.ts).
 // =============================================================================
 
 // Almacenamiento de preferencias.
@@ -38,10 +39,17 @@ import { idsDocumentos, limpiarHuerfanos } from '@/datos/documentos';
 import { VistaCoches, VistaPorTaller } from '@/features/lista/Vistas';
 import { VistaAvisos } from '@/features/lista/VistaAvisos';
 import { VistaCerrados } from '@/features/lista/VistaCerrados';
+import { useNotaEnEdicion } from '@/features/lista/notaEnEdicion';
+import { crearGuardaAtajos } from '@/compartido/atajos';
+import { textoFranquicia } from '@/datos/franquicia';
 import { FormularioTaller } from '@/features/talleres/FormularioTaller';
 
 // Clave donde se guardan las preferencias.
 const CLAVE_PREFERENCIAS = 'coches-para-cerrar-preferencias';
+// Atajos de una tecla: solo tras un rato sin escribir.
+const guardaAtajos = crearGuardaAtajos();
+// ¿Es un campo de texto?
+const esCampo = (el: HTMLElement | null) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 // Segundos que dura el aviso "Deshacer".
 const MS_DESHACER = 8000;
 
@@ -121,6 +129,8 @@ export default function Pantalla() {
   const restaurarTaller = useAlmacen((s) => s.restaurarTaller);
   const alternarPendienteTaller = useAlmacen((s) => s.alternarPendienteTaller);
   const guardarObservaciones = useAlmacen((s) => s.guardarObservaciones);
+  const alternarFranquicia = useAlmacen((s) => s.alternarFranquicia);
+  const ponerFranquicia = useAlmacen((s) => s.ponerFranquicia);
 
   // Buscador y vista.
   const [busqueda, setBusqueda] = useState('');
@@ -248,8 +258,10 @@ export default function Pantalla() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Si se está escribiendo o hay una ventana abierta, no.
       const destino = e.target as HTMLElement | null;
-      const escribiendo = !!destino && (destino.tagName === 'INPUT' || destino.tagName === 'TEXTAREA' || destino.isContentEditable);
-      if (escribiendo || hayVentana) return;
+      if (esCampo(destino) || hayVentana) return;
+      // Con una nota a medias, o si se estaba escribiendo hace un momento, la tecla no es un atajo.
+      if (e.key.length !== 1) return;
+      if (!guardaAtajos.tecla(Date.now()) || useNotaEnEdicion.getState().cocheId !== null) return;
       // "/" enfoca el buscador.
       if (e.key === '/') {
         e.preventDefault();
@@ -266,10 +278,18 @@ export default function Pantalla() {
         nuevoTaller();
       }
     };
+    // Al salir de un campo de texto se apunta el momento.
+    const alSalir = (e: FocusEvent) => {
+      if (esCampo(e.target as HTMLElement | null)) guardaAtajos.salioDeCampo(Date.now());
+    };
     // Escuchamos.
+    document.addEventListener('focusout', alSalir, true);
     document.addEventListener('keydown', alPulsar);
     // Dejamos de escuchar al salir.
-    return () => document.removeEventListener('keydown', alPulsar);
+    return () => {
+      document.removeEventListener('focusout', alSalir, true);
+      document.removeEventListener('keydown', alPulsar);
+    };
   }, [hayVentana, nuevoCoche, nuevoTaller]);
 
   // Tras cerrar un coche.
@@ -299,6 +319,16 @@ export default function Pantalla() {
     setDeshacer({
       texto: `${`${coche.modelo} ${coche.matricula}`.trim()} ${nueva ? 'marcado: conf. cierre' : 'sin conf. cierre'}`,
       accion: () => alternarPendienteTaller(id),
+    });
+  };
+  // Botón «FQ» de la fila: marca o desmarca la franquicia aceptada.
+  const marcarFranquicia = (id: string) => {
+    const antes = alternarFranquicia(id);
+    const coche = useAlmacen.getState().coches.find((c) => c.id === id);
+    if (!antes || !coche) return;
+    setDeshacer({
+      texto: `${`${coche.modelo} ${coche.matricula}`.trim()}: franquicia ${textoFranquicia(coche) || 'sin marcar'}`,
+      accion: () => ponerFranquicia(id, antes),
     });
   };
   // Guarda observaciones escritas en la propia fila.
@@ -338,6 +368,7 @@ export default function Pantalla() {
     tabla,
     filtro,
     onAlternarMarca: alternarMarca,
+    onAlternarFranquicia: marcarFranquicia,
     onGuardarObservaciones: guardarNota,
     onAbrirDocumentos: setIdDocumentos,
     onAbrirCoche: (id: string) => {
