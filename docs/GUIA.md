@@ -6,7 +6,7 @@ Mapa de **cómo está hecha la app**, para no tener que revisarla entera antes d
 >
 > Aquí no va **ningún dato real** (coches, matrículas, talleres, teléfonos, siniestros): el repositorio es público.
 
-**Al día con:** versión 2.7.0 · almacén v7 · novedades 2.4.0.
+**Al día con:** versión 2.8.0 · almacén v7 · novedades 2.4.0.
 
 ---
 
@@ -65,7 +65,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - **Datos**: `talleres`, `coches` (abiertos) y `cerrados?`. Los cerrados son `Coche` en otra lista, no otro tipo.
 - **Taller**: `id`, `nombre` (mayúsculas), `telefono` (varios separados por « / »), `excedencia?` (sus coches no cuentan días ni avisos).
 - **Coche**: `id`, `tallerId`, `siniestros[]`, `modelo`, `matricula` (sin espacios ni guiones), `taxiDiaLibre`, `fechaEntrada` (AAAA-MM-DD), `fechaCita` (texto libre), `estado`, `observaciones`, `creado`, y opcionales: `documentos`, `fechaCierre`, `motivoCierre` (`'devuelto' | 'infructuosa'`), `nombreTaller` (cerrados cuyo taller ya no existe), `franquicia` (€ o `'sin'`), `franquiciaAceptada`, `franquiciaNoAplica`, `franquiciaCoberturaLunas`, `pendienteTaller` («Conf. cierre», fila amarilla).
-- **Documento**: `id` (clave en IndexedDB), `tipo` (`rehuse | peritacion | otro`), `nombre`, `mime`, `tamano`, `fecha`, `siniestro?`.
+- **Documento**: `id` (clave en IndexedDB), `tipo` (`caratula | rehuse | peritacion | otro`; en la lista, marcas C/R/P), `nombre`, `mime`, `tamano`, `fecha`, `siniestro?`.
 
 **Versiones del almacén** (`migrarAlmacen` en `almacen.ts`; actual **v7**): v2 `siniestros` · v3 `pendienteTaller` · v4 `documentos` · v5 `excedencia` · v6 lista `cerrados` · v7 `fechaCierre` en todos los cerrados. Los campos opcionales nuevos (franquicia, motivo…) no necesitaron migración porque «ausente» ya significa «no».
 
@@ -78,6 +78,8 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `interpretarPdf.ts`: reconstruye tablas por posición. Orden: carátula → listado → tabla.
 - `interpretarCaratula.ts`: carátulas (EXPEDIENTE + «Vehículo a Peritar»/«Peritación»): un coche por matrícula con siniestro, fecha, taller y teléfono, modelo y taxi. **Nunca** guarda personas, póliza, direcciones ni daños.
 - `franquiciaPdf.ts`: en un PDF con varias carátulas, toma solo las de ese coche.
+- `caratulasDocumento.ts` (2.8.0): carátula en el expediente. Al importar un PDF de carátulas, `leerFichas` recuerda las páginas de cada ficha (`paginasCaratula` en el resultado) y `importar` del almacén devuelve `idsPorMatricula`; cada coche creado o actualizado recibe un documento `caratula` «Carátula <siniestro>.pdf» con solo sus páginas, que sustituye a la carátula del mismo siniestro. «Subir carátula» en Nuevo coche (`FormularioCoche.tsx`) usa `rellenarDesdeCaratula`: solo rellena campos vacíos y, si el taller no existe, lo deja como taller nuevo.
+- `recortarPdf.web.ts` / `recortarPdf.ts`: recorta páginas con pdf-lib, importado desde `pdf-lib/dist/pdf-lib.esm.min.js` (la versión por módulos falla en Metro por `tslib`). Si no se puede recortar, se guarda el PDF entero. En nativo lanza error.
 - **Emparejar talleres** (`emparejarTaller`): mismo nombre normalizado o exactamente las mismas palabras significativas; si no, **taller nuevo** (2.5.1). Añade teléfonos que falten; la excedencia se activa pero nunca se quita.
 - **Emparejar coches**: por matrícula contra los **abiertos** (no contra Cerrados). Si existe, rellena vacíos, une siniestros y aplica franquicia. Modo «sustituir» reemplaza talleres y coches.
 
