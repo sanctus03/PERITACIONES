@@ -6,7 +6,7 @@ Mapa de **cómo está hecha la app**, para no tener que revisarla entera antes d
 >
 > Aquí no va **ningún dato real** (coches, matrículas, talleres, teléfonos, siniestros): el repositorio es público.
 
-**Al día con:** versión 2.8.1 · almacén v7 · novedades 2.4.0.
+**Al día con:** versión 2.9.0 · almacén v7 · novedades 2.9.0.
 
 ---
 
@@ -55,7 +55,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `copia/VentanaDatos.tsx`: ventana Datos con pestañas Talleres, Coches, Copia, Internet. `archivos.ts` / `archivos.web.ts`: elegir y descargar archivos.
 - `importar/`: `VentanaImportar.tsx` y los lectores (§5).
 - `documentos/`: `SeccionDocumentos.tsx` (en la ficha; al adjuntar un PDF lee su franquicia) y `VentanaDocumentos.tsx` (desde la lista).
-- `novedades/`: `aviso.ts` y `VentanaNovedades.tsx` (§8).
+- `novedades/`: `notas.ts`, `aviso.ts` y `VentanaNovedades.tsx` (§8).
 - `sincro/`: `IndicadorSincro.tsx` (punto de estado en la cabecera) y `PanelInternet.tsx` (pestaña Internet: correo y contraseña).
 
 **Compartido** (`src/compartido/`): `tema.ts` (colores claro/oscuro, `VERDE_FQ`, espacios), `componentes.tsx` (Boton, Campo, Chip, Ventana), `atajos.ts` (teclas `n`, `t`, `/`).
@@ -100,7 +100,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 
 - **Documentos**: los bytes en IndexedDB (solo web; por navegador/equipo), la ficha en `coche.documentos`. Máximo 25 MB por archivo. Al quitar uno, se borra a los 30 s (para Deshacer). Al arrancar se borran los huérfanos.
 - **Copia de seguridad** (`copia.ts`): JSON `{ app, formato: 1, fecha, talleres, coches, cerrados, archivosDocumentos? }`, nombre `coches-para-cerrar-copia-AAAA-MM-DD.json`. Si los archivos pasan de 50 MB, sale sin archivos y avisa. Al leer se valida campo a campo (máx. 100 MB). CSV con BOM, «;» y CRLF para Excel.
-- **Novedades** (`novedades/aviso.ts`): la ventana se abre sola solo en la web (no en el `.exe`) si `peritar-novedades-vistas` ≠ `VERSION_NOVEDADES` (`'2.4.0'`). Esa constante **no** sigue a la versión de la app: súbela solo cuando haya novedades nuevas que mostrar.
+- **Novedades** (`novedades/`): `notas.ts` tiene `NOTAS` (versión, fecha, título y 1–4 puntos para el usuario), de la más nueva a la más antigua, desde la 2.4.0. **Cada versión nueva añade su entrada al principio**; una prueba exige que `NOTAS[0].version` sea la de `package.json` y `app.json`. `VERSION_NOVEDADES` es `NOTAS[0].version` y se guarda en `peritar-novedades-vistas` al cerrar la ventana. `novedadesPendientes` da las posteriores a la guardada (todas si no hay o no se entiende). La ventana se abre sola en la web y en el `.exe` (no en el móvil) si hay pendientes; abierta con el botón sin pendientes enseña las 3 últimas.
 
 ## 9. Sincronización (`src/sincro/`)
 
@@ -118,7 +118,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 
 ## 11. Publicar una versión
 
-1. Subir `version` en `app.json` y `package.json` y añadir `## X.Y.Z · Título` al principio de `CHANGELOG.md`.
+1. Subir `version` en `app.json` y `package.json`, añadir `## X.Y.Z · Título` al principio de `CHANGELOG.md` y su entrada al principio de `NOTAS` (§8).
 2. Actualizar esta guía si hace falta.
 3. Antes del PR: `npm run typecheck`, `npm test`, `npm run lint`.
 4. Al fusionar en `main` (rama protegida: siempre por PR):

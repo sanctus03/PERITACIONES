@@ -36,6 +36,7 @@ Ver [CLAUDE.md](CLAUDE.md): Opus lidera y revisa, Haiku explora (`explorador`), 
 ## Versiones
 
 - La versión está en `app.json` y `package.json`. Cada versión nueva se apunta al principio de `CHANGELOG.md` con el formato `## X.Y.Z · Título`; al llegar a `main`, el flujo `versiones.yml` crea su etiqueta y su Release.
+- Cada versión nueva añade su entrada al principio de `NOTAS` en `src/features/novedades/notas.ts`.
 - Código, comentarios y textos en español, muy comentados, como el resto de archivos.
 
 ## Expo has changed — do not trust your training data

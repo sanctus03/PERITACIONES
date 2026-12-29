@@ -6,6 +6,15 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.9.0 · Novedades de todas las versiones desde tu último acceso
+
+*29 de diciembre de 2026*
+
+- La ventana **«Novedades»** reúne lo nuevo de todas las versiones publicadas desde la última vez que entraste, cada una con su título y su fecha. Si no hay ninguna pendiente, enseña las tres últimas.
+- Ahora **también se abre sola en el programa de Windows** cuando se actualiza, además de en la web.
+
+---
+
 ## 2.8.1 · Ver la carátula desde la lista
 
 *29 de diciembre de 2026*
