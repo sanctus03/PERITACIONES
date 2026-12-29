@@ -18,7 +18,7 @@ import { leerFechaEscrita, ordenarCerrados } from '@/datos/calculos';
 import { textoMotivoCierre, type Coche, type Taller } from '@/datos/tipos';
 import { Boton } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
-import { BotonDocumentos } from './FilaCoche';
+import { BotonCaratula, BotonDocumentos } from './FilaCoche';
 
 // Fecha AAAA-MM-DD → «dd-mm-aaaa» (vacía si no hay).
 function fechaLarga(iso?: string): string {
@@ -147,6 +147,7 @@ export function VistaCerrados({ talleres, cerrados, busqueda, onReabrir, onBorra
             </View>
             <View style={estilos.acciones}>
               <BotonDocumentos coche={coche} onPress={() => onAbrirDocumentos(coche.id)} />
+              <BotonCaratula coche={coche} />
               <Boton pequeno icono="arrow-undo-outline" texto="Reabrir" etiqueta={`Reabrir ${coche.modelo} ${coche.matricula}`.trim()} onPress={() => onReabrir(coche)} />
               <Boton
                 pequeno
@@ -181,7 +182,7 @@ const estilos = StyleSheet.create({
   fechaVer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fechaEdicion: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.xs },
   campoFecha: { fontSize: 13, borderWidth: 1, borderRadius: RADIO.s, paddingHorizontal: ESPACIO.s, paddingVertical: 2, width: 110 },
-  acciones: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s },
+  acciones: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
   texto: { fontSize: 15 },
   pequeno: { fontSize: 12 },
   negrita: { fontWeight: '700' },
