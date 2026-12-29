@@ -6,7 +6,7 @@ Mapa de **cómo está hecha la app**, para no tener que revisarla entera antes d
 >
 > Aquí no va **ningún dato real** (coches, matrículas, talleres, teléfonos, siniestros): el repositorio es público.
 
-**Al día con:** versión 2.9.1 · almacén v7 · novedades 2.9.1.
+**Al día con:** versión 2.10.0 · almacén v7 · novedades 2.10.0.
 
 ---
 
@@ -98,7 +98,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 
 ## 8. Documentos, copia y Novedades
 
-- **Documentos**: los bytes en IndexedDB (solo web; por navegador/equipo), la ficha en `coche.documentos`. Máximo 25 MB por archivo. Al quitar uno, se borra a los 30 s (para Deshacer). Al arrancar se borran los huérfanos.
+- **Documentos**: los bytes en IndexedDB (solo web; por navegador/equipo), la ficha en `coche.documentos`. Máximo 25 MB por archivo. Al quitar uno, se borra a los 30 s (para Deshacer). Al arrancar se borran los huérfanos (del equipo). Con cuenta abierta, los bytes también se sincronizan (§9); `obtenerArchivo` trae de internet al abrir uno que aún no está aquí.
 - **Copia de seguridad** (`copia.ts`): JSON `{ app, formato: 1, fecha, talleres, coches, cerrados, archivosDocumentos? }`, nombre `coches-para-cerrar-copia-AAAA-MM-DD.json`. Si los archivos pasan de 50 MB, sale sin archivos y avisa. Al leer se valida campo a campo (máx. 100 MB). CSV con BOM, «;» y CRLF para Excel.
 - **Novedades** (`novedades/`): `notas.ts` tiene `NOTAS` (versión, fecha, título y 1–4 puntos para el usuario), de la más nueva a la más antigua, desde la 2.4.0. **Cada versión nueva añade su entrada al principio**; una prueba exige que `NOTAS[0].version` sea la de `package.json` y `app.json`. `VERSION_NOVEDADES` es `NOTAS[0].version` y se guarda en `peritar-novedades-vistas` al cerrar la ventana. `novedadesPendientes` da las posteriores a la guardada (todas si no hay o no se entiende). La ventana se abre sola en la web y en el `.exe` (no en el móvil) si hay pendientes; abierta con el botón sin pendientes enseña las 3 últimas.
 
@@ -107,7 +107,13 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - Solo con cuenta (Supabase Auth, correo y contraseña). Sin cuenta todo queda en el dispositivo. Proyecto y clave publishable en `ajustes.ts`.
 - Tabla `public.peritar_real` (`supabase/esquema.sql`): una fila por usuario (`user_id`, `contenido` jsonb, `version`, `actualizado`), RLS (solo la propia fila, sin borrado) y realtime. `peritar_datos` es de la sandbox, no de esta app.
 - `control.ts`: cuándo sincroniza (al arrancar, 2 s tras un cambio, cada 30 s, al volver o enfocar la ventana, al recuperar conexión, otra pestaña, tiempo real). `motor.ts`: una pasada con bloqueo optimista por `version` (3 intentos). `mezcla.ts`: mezcla de tres vías por id con la última base (gana el lado que cambió; si cambian los dos, gana el equipo; un coche en Cerrados y en la lista queda en Cerrados). Primera vez con datos distintos en los dos lados: pregunta «internet» o «juntar» (`unirPrimeraVez`: talleres por nombre, coches por matrícula) y antes hace copia previa (`copia-previa.ts`, en localStorage y descargada).
-- Se suben talleres, coches y cerrados. **No** los archivos adjuntos (solo su ficha).
+- Se suben talleres, coches y cerrados.
+- **Archivos de los documentos** (2.10.0): tras cada pasada de datos correcta, `control.ts` lanza una pasada de archivos (`archivos.ts`, lógica pura con pruebas; `nubeArchivos.ts`, Supabase Storage). Almacén **privado** `peritar-real-documentos` (`BUCKET_DOCUMENTOS` en `ajustes.ts`; el de la sandbox es `peritar-sandbox-documentos`), 25 MB por archivo, ruta `<user_id>/<id del documento>`. RLS en `storage.objects`: ver, subir y borrar solo en la carpeta propia; **sin** update (un id es siempre el mismo archivo; subir con `upsert: false`, «ya existe» = ya subido).
+  - Sube lo que está aquí y no allí; baja lo que está allí y no aquí. **Nunca borra nada del equipo.**
+  - En internet borra solo archivos que no usa ningún documento (ni local ni de la última base) y subidos hace más de 7 días; con cero documentos no borra nada.
+  - Recuperar una copia sin archivos los trae de internet antes de dar un documento por perdido (`aplicarArchivosCopia`).
+  - Estado en `useEstadoSincro().archivos` y línea en `PanelInternet.tsx`. Las peticiones a `/storage/v1/object/` tienen 180 s de espera (el resto, 20 s).
+  - Plan gratuito de Supabase (por organización, compartido con el otro proyecto): 1 GB de espacio y unos 10 GB de bajada al mes.
 
 ## 10. Programa de Windows (`escritorio/`)
 

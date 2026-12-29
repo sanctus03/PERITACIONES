@@ -16,6 +16,16 @@ export interface Nota {
 
 export const NOTAS: Nota[] = [
   {
+    version: '2.10.0',
+    fecha: '29 de diciembre de 2026',
+    titulo: 'Documentos en todos tus equipos',
+    puntos: [
+      'Si has entrado en tu cuenta, las carátulas, rehúses, peritaciones y demás documentos se abren en todos tus equipos, no solo donde se adjuntaron.',
+      'Se guardan de forma privada en tu cuenta: solo se ven entrando con ella.',
+      'En Datos › Internet se ve si quedan documentos por subir o bajar.',
+    ],
+  },
+  {
     version: '2.9.1',
     fecha: '29 de diciembre de 2026',
     titulo: 'Botones de la fila más ordenados',
