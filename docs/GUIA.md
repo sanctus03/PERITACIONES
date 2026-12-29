@@ -49,7 +49,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `documentos.ts`: archivos adjuntos en IndexedDB.
 
 **Pantallas parciales** (`src/features/`)
-- `lista/`: `Vistas.tsx` (tabla Coches ordenable y Por taller), `VistaAvisos.tsx`, `VistaCerrados.tsx`, `FilaCoche.tsx` (fila, columnas, pastilla de aviso, botones FQ, documentos y «Carátula», que abre la carátula más reciente sin entrar en el coche; también en Cerrados), `notaEnEdicion.ts` (nota rápida de observaciones; evita que un clic abra la ficha mientras se edita).
+- `lista/`: `Vistas.tsx` (tabla Coches ordenable y Por taller), `VistaAvisos.tsx`, `VistaCerrados.tsx`, `FilaCoche.tsx` (fila, columnas, pastilla de aviso, botones de la fila: debajo del siniestro, «Carátula» (abre la más reciente sin entrar en el coche) y el clip de documentos (`BotonesExpediente`, también en Cerrados); a la derecha, en línea, «FQ» y, el último, «Conf. cierre»), `notaEnEdicion.ts` (nota rápida de observaciones; evita que un clic abra la ficha mientras se edita).
 - `coches/FormularioCoche.tsx`: alta/edición; botones Cerrar coche, Devolver, Visita infructuosa.
 - `talleres/FormularioTaller.tsx`: alta/edición/borrado de taller (con excedencia).
 - `copia/VentanaDatos.tsx`: ventana Datos con pestañas Talleres, Coches, Copia, Internet. `archivos.ts` / `archivos.web.ts`: elegir y descargar archivos.
@@ -58,7 +58,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `novedades/`: `notas.ts`, `aviso.ts` y `VentanaNovedades.tsx` (§8).
 - `sincro/`: `IndicadorSincro.tsx` (punto de estado en la cabecera) y `PanelInternet.tsx` (pestaña Internet: correo y contraseña).
 
-**Compartido** (`src/compartido/`): `tema.ts` (colores claro/oscuro, `VERDE_FQ`, espacios), `componentes.tsx` (Boton, Campo, Chip, Ventana), `atajos.ts` (teclas `n`, `t`, `/`).
+**Compartido** (`src/compartido/`): `tema.ts` (colores claro/oscuro, `VERDE_FQ`, espacios, `ANCHO_TABLA`: desde 1100 px la lista es tabla; por debajo, fichas), `componentes.tsx` (Boton, Campo, Chip, Ventana), `atajos.ts` (teclas `n`, `t`, `/`).
 
 ## 4. Modelo de datos (`src/datos/tipos.ts`)
 

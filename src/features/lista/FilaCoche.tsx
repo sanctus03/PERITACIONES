@@ -50,8 +50,10 @@ export function PastillaAviso({ aviso }: { aviso: Aviso }) {
 
 // Texto de la marca «conf. cierre» que sale en las filas marcadas.
 const TEXTO_ESPERA = 'Conf. cierre';
-// Ancho fijo de la columna del botón «Conf. cierre» en la tabla.
-const ANCHO_MARCA = 112;
+// Ancho fijo de la última columna de la tabla: caben en línea los botones «FQ» y «Conf. cierre».
+const ANCHO_MARCA = 240;
+// Ancho mínimo de la columna del siniestro: que quepa debajo el botón «Carátula» sin pisar la columna de al lado.
+const ANCHO_MIN_SINIESTRO = 96;
 
 // Botón pequeño que marca o desmarca el coche como «conf. cierre» (se puede cerrar, a la espera de confirmación).
 // Es un Pressable propio dentro de la fila: al tocarlo NO se abre el formulario del coche.
@@ -144,6 +146,18 @@ export function BotonCaratula({ coche }: { coche: Coche }) {
           {error}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+// Línea del expediente: «Carátula» y, a su lado, el clip de documentos (si no caben, uno debajo del otro).
+// Va debajo del número de siniestro. Donde no se pueden adjuntar archivos no se pinta nada.
+export function BotonesExpediente({ coche, onPress }: { coche: Coche; onPress: () => void }) {
+  if (!puedeAdjuntar()) return null;
+  return (
+    <View style={estilos.expediente}>
+      <BotonCaratula coche={coche} />
+      <BotonDocumentos coche={coche} onPress={onPress} />
     </View>
   );
 }
@@ -282,7 +296,7 @@ function Nota({ cocheId, valor, onGuardar, estilo }: { cocheId: string; valor: s
 // Columnas de la tabla: clave de orden, nombre y peso del ancho. Todas se pueden ordenar pulsando su cabecera.
 // El número de siniestro va siempre el primero, a la izquierda del todo.
 export const COLUMNAS: { clave: ColumnaOrden; nombre: string; peso: number }[] = [
-  { clave: 'siniestro', nombre: 'Nº siniestro', peso: 1 },
+  { clave: 'siniestro', nombre: 'Nº siniestro', peso: 1.25 },
   { clave: 'taller', nombre: 'Taller', peso: 1.4 },
   { clave: 'modelo', nombre: 'Modelo', peso: 1.2 },
   { clave: 'matricula', nombre: 'Matrícula', peso: 0.9 },
@@ -290,7 +304,7 @@ export const COLUMNAS: { clave: ColumnaOrden; nombre: string; peso: number }[] =
   { clave: 'entrada', nombre: 'F. entrada', peso: 0.9 },
   { clave: 'cita', nombre: 'F. cita', peso: 1.1 },
   { clave: 'aviso', nombre: 'Aviso', peso: 1.3 },
-  { clave: 'observaciones', nombre: 'Observaciones', peso: 1.6 },
+  { clave: 'observaciones', nombre: 'Observaciones', peso: 1.4 },
 ];
 // Peso de una columna por su clave.
 const peso = (clave: ColumnaOrden) => COLUMNAS.find((c) => c.clave === clave)?.peso ?? 1;
@@ -333,9 +347,9 @@ export function CabeceraTabla({ orden, onOrdenar, sinTaller = false }: { orden?:
   // Dibujo.
   return (
     <View style={[estilos.fila, estilos.cabecera, { borderTopColor: colores.separador, backgroundColor: colores.tarjeta }]}>
-      {COLUMNAS.filter((c) => !(sinTaller && c.clave === 'taller')).map((c) => titulo(c.clave, c.nombre, { flex: c.peso }))}
-      {/* Columna del botón «Conf. cierre» (marcados primero al ordenar). */}
-      {titulo('marca', orden ? 'Marca' : '', { width: ANCHO_MARCA })}
+      {COLUMNAS.filter((c) => !(sinTaller && c.clave === 'taller')).map((c) => titulo(c.clave, c.nombre, { flex: c.peso, minWidth: c.clave === 'siniestro' ? ANCHO_MIN_SINIESTRO : 0 }))}
+      {/* Columna de los botones «FQ» y «Conf. cierre» (marcados primero al ordenar), alineada a la derecha como ellos. */}
+      {titulo('marca', orden ? 'Marca' : '', { width: ANCHO_MARCA, alignItems: 'flex-end' })}
     </View>
   );
 }
@@ -452,7 +466,11 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
           { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed || !!hovered) },
         ]}
       >
-        <View style={{ flex: peso('siniestro') }}>{siniestros}</View>
+        {/* Siniestros y, debajo, la carátula y el clip (no abren el formulario). */}
+        <View style={{ flex: peso('siniestro'), minWidth: ANCHO_MIN_SINIESTRO }}>
+          {siniestros}
+          <BotonesExpediente coche={coche} onPress={onAbrirDocumentos} />
+        </View>
         {sinTaller ? null : <View style={{ flex: peso('taller') }}>{celdaTaller}</View>}
         <View style={{ flex: peso('modelo') }}>
           <Text style={[estiloTexto, estilos.negrita]}>{coche.modelo}</Text>
@@ -475,12 +493,10 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
         <View style={{ flex: peso('observaciones') }}>
           <Nota cocheId={coche.id} valor={coche.observaciones} onGuardar={onGuardarObservaciones} estilo={estiloNota} />
         </View>
-        {/* Botón «Conf. cierre» y clip de documentos (no abren el formulario). */}
-        <View style={{ width: ANCHO_MARCA, gap: ESPACIO.xs }}>
-          <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+        {/* «FQ» y, a la derecha del todo, «Conf. cierre» (no abren el formulario). */}
+        <View style={[estilos.marcas, { width: ANCHO_MARCA }]}>
           <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
-          <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
-          <BotonCaratula coche={coche} />
+          <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
         </View>
       </Pressable>
     );
@@ -497,16 +513,19 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
         { borderTopColor: colores.separador, borderLeftColor: colorBarra, backgroundColor: fondo(pressed) },
       ]}
     >
-      {/* Siniestros arriba del todo, y a la derecha el botón «Conf. cierre» (no abre el formulario). */}
+      {/* Siniestros arriba del todo; a la derecha «FQ» y, el último, «Conf. cierre» (no abren el formulario). */}
       <View style={[estilos.lineaFicha, estilos.lineaBotones]}>
         <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible, estilos.siniestrosFicha]}>
           {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}
         </Text>
-        <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
-        <BotonCaratula coche={coche} />
-        <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
-        <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+        {/* Los dos juntos: si no caben al lado del siniestro, bajan a la vez y siguen a la derecha. */}
+        <View style={[estilos.marcas, estilos.marcasFicha]}>
+          <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
+          <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
+        </View>
       </View>
+      {/* Justo debajo del siniestro: carátula y clip. */}
+      <BotonesExpediente coche={coche} onPress={onAbrirDocumentos} />
       {etiquetaEspera}
       {/* Primera línea: modelo y matrícula. */}
       <View style={estilos.lineaFicha}>
@@ -576,12 +595,17 @@ const estilos = StyleSheet.create({
   flexible: { flex: 1 },
   // Primera línea de la ficha del móvil: si los botones no caben, pasan a la línea siguiente.
   lineaBotones: { flexWrap: 'wrap' },
-  siniestrosFicha: { minWidth: 120 },
+  siniestrosFicha: { minWidth: 88 },
   cajaCaratula: { alignItems: 'flex-start', gap: 2 },
-  botonEspera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 8, minHeight: 28 },
+  botonEspera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderWidth: 1, borderRadius: 15, paddingHorizontal: 10, minHeight: 30 },
+  // «Carátula» y clip, debajo del número de siniestro.
+  expediente: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: ESPACIO.xs, marginTop: ESPACIO.xs },
+  // «FQ» y «Conf. cierre» en línea, pegados a la derecha.
+  marcas: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: ESPACIO.s },
+  marcasFicha: { flexShrink: 1, marginLeft: 'auto' },
   textoEspera: { fontSize: 12, fontWeight: '700' },
   // Botón de «aceptada por cobertura lunas»: texto largo que se parte en varias líneas.
-  botonLunas: { maxWidth: 170, flexShrink: 1, paddingVertical: ESPACIO.xs },
+  botonLunas: { maxWidth: 122, flexShrink: 1, paddingVertical: ESPACIO.xs },
   textoLunas: { flexShrink: 1 },
   etiquetaEspera: { fontWeight: '700' },
   nota: { alignSelf: 'stretch', minHeight: 24, justifyContent: 'center' },
