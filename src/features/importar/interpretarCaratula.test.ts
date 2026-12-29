@@ -220,3 +220,33 @@ describe('teléfonos del taller', () => {
     expect(telefono(caratula(['Dirección: Calle 1           Teléfono: 600000001          Tef. VideoPerit: 600000002']))).toBe('600000001 / 600000002');
   });
 });
+
+describe('páginas de cada carátula', () => {
+  // Una página con estas líneas.
+  const pagina = (textos: string[]): PaginaPdf => textos.map((texto, i) => ({ y: 800 - i * 10, trozos: [{ texto: texto.trim(), x: 10, ancho: 400 }] }));
+  const paginasDe = (paginas: PaginaPdf[]) => interpretarPaginasPdf(paginas, REF).paginasCaratula;
+
+  it('una carátula por página, con su matrícula y su siniestro', () => {
+    expect(paginasDe([pagina(CARATULA_1), pagina(CARATULA_2), pagina(CARATULA_3)])).toEqual([
+      { matricula: '1234ABC', siniestro: '11111111', paginas: [0] },
+      { matricula: 'M1234AB', siniestro: '33333333', paginas: [1] },
+      { matricula: '1234ABC', siniestro: '44444444', paginas: [2] },
+    ]);
+  });
+  it('una carátula puede ocupar varias páginas (y una hoja que repite el expediente es suya)', () => {
+    const fichas = paginasDe([pagina(CARATULA_1), pagina(['Fotos del siniestro']), pagina(['EXPEDIENTE: 11111111', 'Anexo']), pagina(CARATULA_2)]);
+    const primera = [...new Set(fichas!.filter((f) => f.siniestro === '11111111').flatMap((f) => f.paginas))].sort();
+    expect(primera).toEqual([0, 1, 2]);
+    expect(fichas!.find((f) => f.siniestro === '33333333')?.paginas).toEqual([3]);
+  });
+  it('una página con trozos de dos carátulas es de las dos', () => {
+    expect(paginasDe([pagina([...CARATULA_1, ...CARATULA_2])])?.map((f) => f.paginas)).toEqual([[0], [0]]);
+  });
+  it('el encabezado sobre «EXPEDIENTE:» no mete la página en la carátula anterior', () => {
+    const fichas = paginasDe([pagina(CARATULA_1), pagina(['ASEGURADORA INVENTADA', ...CARATULA_2])]);
+    expect(fichas?.map((f) => f.paginas)).toEqual([[0], [1]]);
+  });
+  it('sin saber las páginas no se devuelven', () => {
+    expect(interpretarCaratulas(CARATULA_1, REF).paginasCaratula).toBeUndefined();
+  });
+});

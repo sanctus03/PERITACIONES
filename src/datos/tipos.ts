@@ -16,13 +16,13 @@ export interface Taller {
   excedencia?: boolean; // En excedencia: sus coches no cuentan los días ni dan aviso de 1 semana / 14 días / 1 mes / sin fecha (solo si es true).
 }
 
-// Un documento adjunto al expediente de un coche (rehúse de daños, peritación u otro).
+// Un documento adjunto al expediente de un coche (carátula, rehúse de daños, peritación u otro).
 // Aquí solo van los datos del documento; los bytes del archivo viven aparte, en IndexedDB
 // (ver documentos.ts), porque el almacenamiento de datos tiene un límite de unos 5 MB.
-export type TipoDocumento = 'rehuse' | 'peritacion' | 'otro';
+export type TipoDocumento = 'caratula' | 'rehuse' | 'peritacion' | 'otro';
 export interface Documento {
   id: string; // Identificador único (es también la clave del archivo en IndexedDB).
-  tipo: TipoDocumento; // Qué es: rehúse de daños, peritación u otro.
+  tipo: TipoDocumento; // Qué es: carátula, rehúse de daños, peritación u otro.
   nombre: string; // Nombre del archivo tal como se adjuntó.
   mime: string; // Tipo del archivo ("application/pdf", "image/jpeg"...), o vacío si no se sabe.
   tamano: number; // Tamaño en bytes.

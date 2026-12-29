@@ -9,13 +9,15 @@
 //   - La fecha de entrada se escribe como en la hoja ("04-12") o con los
 //     botones Hoy / Ayer; debajo se ve la fecha entendida.
 //   - Avisa si la matrícula ya está apuntada en otro coche.
+//   - En un coche nuevo, «Subir carátula» deja el archivo preparado para su
+//     expediente y, si es un PDF legible, rellena los campos vacíos.
 //   - "Cerrar coche" lo quita de la lista (dos pulsaciones y se puede deshacer).
 //     "Devolver" y "Visita infructuosa" hacen lo mismo, pero en «Cerrados»
 //     queda apuntado ese motivo.
 // =============================================================================
 
 // Estado y efectos.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Almacén y cálculos.
@@ -23,6 +25,12 @@ import { useAlmacen } from '@/datos/almacen';
 import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaCita, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoDiasBase, textoSiniestros } from '@/datos/calculos';
 import { DIAS_SEMANA, type Coche, type MotivoCierre } from '@/datos/tipos';
 import { leerImporte } from '@/datos/franquicia';
+// Carátula que se sube al crear el coche (archivo y lectura del PDF).
+import { almacenBlobs, crearIdDocumento, elegirArchivos, pedirAlmacenamientoPersistente, puedeAdjuntar, TAMANO_MAXIMO_DOCUMENTO, textoTamano } from '@/datos/documentos';
+import { rellenarDesdeCaratula, type CamposCaratula } from '@/features/importar/caratulasDocumento';
+import { franquiciaDeLineas } from '@/features/importar/franquiciaPdf';
+import { esCaratula, interpretarCaratulas, lineasDeTexto } from '@/features/importar/interpretarCaratula';
+import { leerPdfBytes } from '@/features/importar/leerPdf';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
 import { SeccionDocumentos } from '@/features/documentos/SeccionDocumentos';
@@ -47,6 +55,16 @@ function diaRelativo(n: number): string {
   return fechaCorta(fechaIso(fecha));
 }
 
+// Líneas de texto de un PDF, o null si no es un PDF o no se puede leer (escaneado, con clave...).
+async function lineasDelPdf(archivo: File): Promise<string[] | null> {
+  if (archivo.type !== 'application/pdf' && !/\.pdf$/i.test(archivo.name)) return null;
+  try {
+    return lineasDeTexto(await leerPdfBytes(new Uint8Array(await archivo.arrayBuffer())));
+  } catch {
+    return null;
+  }
+}
+
 // Formulario de coche.
 export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrado }: Props) {
   // Colores.
@@ -58,6 +76,8 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const guardarTaller = useAlmacen((s) => s.guardarTaller);
   const cerrarCoche = useAlmacen((s) => s.cerrarCoche);
   const cerrados = useAlmacen((s) => s.cerrados);
+  const anadirDocumento = useAlmacen((s) => s.anadirDocumento);
+  const aplicarFranquicia = useAlmacen((s) => s.aplicarFranquicia);
 
   // Campos.
   const [tallerId, setTallerId] = useState('');
@@ -80,6 +100,18 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   // Error y confirmación de cerrar: qué botón espera la segunda pulsación (null = ninguno).
   const [error, setError] = useState('');
   const [confirmar, setConfirmar] = useState<'normal' | MotivoCierre | null>(null);
+  // Carátula pendiente de guardar (solo en un coche nuevo), con las líneas de su PDF, y qué se ha rellenado con ella.
+  const [caratula, setCaratula] = useState<{ archivo: File; lineas: Promise<string[] | null> } | null>(null);
+  const [rellenado, setRellenado] = useState('');
+  // Turno de lectura: al abrir, quitar o cambiar de archivo, lo que aún se estaba leyendo ya no cuenta.
+  const turno = useRef(0);
+  // ¿Se está guardando? (para no crear el coche dos veces).
+  const guardando = useRef(false);
+  // Lo escrito ahora mismo, para mirarlo cuando termine de leerse el PDF.
+  const campos = useRef<CamposCaratula>({ matricula: '', modelo: '', siniestros: '', fecha: '', tallerId: '', buscaTaller: '' });
+  useEffect(() => {
+    campos.current = { matricula, modelo, siniestros, fecha, tallerId, buscaTaller };
+  });
 
   // Al abrir, rellenamos los campos.
   useEffect(() => {
@@ -103,6 +135,10 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setObservaciones(coche?.observaciones ?? '');
     setError('');
     setConfirmar(null);
+    setCaratula(null);
+    setRellenado('');
+    turno.current++;
+    guardando.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir.
   }, [visible, id, tallerInicial]);
 
@@ -162,30 +198,102 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const cerradoRepetido = !repetido ? buscarMatriculaRepetida(cerrados, matricula, null) : undefined;
   const tallerRepetido = repetido ? talleres.find((t) => t.id === repetido.tallerId) : undefined;
 
+  // Elige la carátula del coche nuevo y, si es un PDF de carátula legible, rellena lo que esté vacío.
+  const subirCaratula = async () => {
+    const [archivo] = await elegirArchivos({ varios: false, acepta: 'application/pdf,image/*' });
+    if (!archivo) return;
+    setError('');
+    if (archivo.size > TAMANO_MAXIMO_DOCUMENTO) return setError(`La carátula pasa de ${textoTamano(TAMANO_MAXIMO_DOCUMENTO)}.`);
+    const miTurno = ++turno.current;
+    const lineas = lineasDelPdf(archivo);
+    setCaratula({ archivo, lineas });
+    setRellenado('');
+    const leidas = await lineas;
+    if (miTurno !== turno.current || !leidas || !esCaratula(leidas)) return;
+    // La fecha de hoy que se pone sola al abrir cuenta como vacía.
+    const { cambios, texto } = rellenarDesdeCaratula(campos.current, interpretarCaratulas(leidas, hoy()), talleres, diaRelativo(0));
+    if (cambios.matricula !== undefined) setMatricula(cambios.matricula);
+    if (cambios.modelo !== undefined) setModelo(cambios.modelo);
+    if (cambios.siniestros !== undefined) setSiniestros(cambios.siniestros);
+    if (cambios.fecha !== undefined) setFecha(cambios.fecha);
+    if (cambios.tallerId !== undefined) setTallerId(cambios.tallerId);
+    if (cambios.buscaTaller !== undefined) {
+      // Taller que aún no existe: queda preparado como taller nuevo (se crea al guardar).
+      setBuscaTaller(cambios.buscaTaller);
+      setNuevoTaller(true);
+    }
+    if (cambios.telefonoTaller !== undefined) setTelefonoNuevo(cambios.telefonoTaller);
+    setRellenado(texto);
+  };
+
+  // Quita la carátula pendiente (lo ya rellenado se queda).
+  const quitarCaratula = () => {
+    turno.current++;
+    setCaratula(null);
+    setRellenado('');
+  };
+
   // Guardar.
-  const guardar = () => {
+  const guardar = async () => {
+    if (guardando.current) return;
     // La fecha debe entenderse.
     if (fechaLeida === null) return setError('Revisa la fecha de entrada.');
     // Franquicia: vacío, «sin» o un importe.
     const fqTexto = franquicia.trim();
     const fq = !fqTexto ? undefined : /^sin/i.test(fqTexto) ? ('sin' as const) : leerImporte(fqTexto);
     if (fq === null) return setError('Revisa la franquicia: un importe (300), «sin» o nada.');
+    // El archivo de la carátula se guarda antes que el coche: si no cabe, no se crea un coche a medias.
+    const almacen = caratula ? almacenBlobs() : null;
+    const idDocumento = crearIdDocumento();
+    let lineas: string[] | null = null;
+    if (caratula && almacen) {
+      guardando.current = true;
+      const miTurno = turno.current;
+      try {
+        await almacen.guardar(idDocumento, caratula.archivo);
+        lineas = await caratula.lineas;
+      } catch (e) {
+        guardando.current = false;
+        return setError(`No se pudo guardar la carátula${e instanceof Error && e.message ? `: ${e.message}` : ''}. Quítala para guardar el coche sin ella.`);
+      }
+      guardando.current = false;
+      // Se ha cancelado o quitado mientras tanto: no se guarda nada.
+      if (miTurno !== turno.current) return void almacen.borrar(idDocumento).catch(() => {});
+    }
+    // El archivo ya guardado sobra si al final el coche no se crea.
+    const descartar = () => void almacen?.borrar(idDocumento).catch(() => {});
     try {
       // Taller: el elegido o uno nuevo.
       let idTaller = tallerId;
       if (!idTaller && nuevoTaller) idTaller = guardarTaller({ nombre: buscaTaller, telefono: telefonoNuevo });
       // Sin taller no se puede.
-      if (!idTaller) return setError('Elige el taller.');
+      if (!idTaller) {
+        descartar();
+        return setError('Elige el taller.');
+      }
       // Guardamos el coche.
-      guardarCoche(
+      const idCoche = guardarCoche(
         { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica, franquiciaCoberturaLunas: aceptada && lunas ? true : undefined },
         id ?? undefined,
       );
+      // La carátula, a su expediente, y la franquicia que diga.
+      if (caratula && almacen) {
+        const { archivo } = caratula;
+        // Con su siniestro (el primero), para que una importación posterior del mismo PDF la sustituya y no la duplique.
+        const siniestro = leerSiniestros(siniestros)[0];
+        anadirDocumento(idCoche, { id: idDocumento, tipo: 'caratula', nombre: archivo.name, mime: archivo.type, tamano: archivo.size, fecha: new Date().toISOString(), ...(siniestro ? { siniestro } : null) });
+        pedirAlmacenamientoPersistente();
+        const nuevo = useAlmacen.getState().coches.find((c) => c.id === idCoche);
+        const lectura = lineas && nuevo ? franquiciaDeLineas(lineas, nuevo) : null;
+        if (lectura) aplicarFranquicia(idCoche, lectura);
+        setCaratula(null);
+      }
       // Si se creó el taller pero falló algo después, al menos queda elegido.
       setTallerId(idTaller);
       // Cerramos.
       onCerrar();
     } catch (e) {
+      descartar();
       // Mostramos el motivo.
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -220,11 +328,40 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
               <Boton texto={textoCierre('infructuosa', 'Visita infructuosa')} onPress={() => cerrar('infructuosa')} />
             </View>
           ) : null}
-          <Boton texto="Cancelar" onPress={onCerrar} />
+          <Boton
+            texto="Cancelar"
+            onPress={() => {
+              // Si se estaba guardando la carátula, ya no se crea el coche.
+              turno.current++;
+              onCerrar();
+            }}
+          />
           <Boton tipo="primario" texto="Guardar" onPress={guardar} />
         </>
       }
     >
+      {/* ---------- Carátula (solo en un coche nuevo y donde se pueden adjuntar archivos) ---------- */}
+      {!id && puedeAdjuntar() ? (
+        <View style={estilos.bloque}>
+          <View style={estilos.caratula}>
+            <Boton pequeno icono="add" texto={caratula ? 'Cambiar carátula' : 'Subir carátula'} onPress={subirCaratula} />
+            {caratula ? (
+              <>
+                <Text numberOfLines={2} style={[estilos.nombreCaratula, { color: colores.texto }]}>
+                  {caratula.archivo.name}
+                </Text>
+                <Boton pequeno soloIcono icono="trash-outline" etiqueta={`Quitar ${caratula.archivo.name}`} texto="Quitar" onPress={quitarCaratula} />
+              </>
+            ) : null}
+          </View>
+          {rellenado ? (
+            <Text style={[estilos.rellenado, { color: colores.primario }]} accessibilityLiveRegion="polite">
+              {rellenado}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* ---------- Nº de siniestro (varios: separados por comas, espacios, "/" o líneas) ---------- */}
       <Campo
         etiqueta="Nº siniestro"
@@ -358,6 +495,9 @@ const estilos = StyleSheet.create({
   // Botones de cierre del pie: a la izquierda y, en pantallas estrechas, en varias líneas.
   cierres: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.s, marginRight: 'auto', flexShrink: 1 },
   etiqueta: { fontSize: 13, fontWeight: '500' },
+  caratula: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: ESPACIO.s },
+  nombreCaratula: { flex: 1, minWidth: 0, fontSize: 14 },
+  rellenado: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   tallerElegido: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s, borderRadius: RADIO.s, padding: ESPACIO.s, paddingLeft: ESPACIO.m },
   sugerencias: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIO.s, overflow: 'hidden' },
   sugerencia: { minHeight: 40, justifyContent: 'center', paddingHorizontal: ESPACIO.m, borderTopWidth: StyleSheet.hairlineWidth, marginTop: -StyleSheet.hairlineWidth },

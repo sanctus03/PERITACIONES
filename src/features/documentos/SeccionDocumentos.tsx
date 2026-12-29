@@ -1,7 +1,7 @@
 // =============================================================================
 // SECCIÓN «DOCUMENTOS» DE UN COCHE
 // -----------------------------------------------------------------------------
-// Botones para adjuntar un rehúse de daños, una peritación u otro documento, y la
+// Botones para adjuntar la carátula, un rehúse de daños, una peritación u otro documento, y la
 // lista de lo ya adjuntado (abrir, descargar, quitar con «Deshacer»). La usan el
 // formulario del coche y la ventana de documentos que se abre desde la lista.
 // Los archivos no salen del dispositivo: se guardan en IndexedDB (ver documentos.ts).
@@ -120,7 +120,8 @@ export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
           mime: archivo.type,
           tamano: archivo.size,
           fecha: new Date().toISOString(),
-          ...(varios && elegido ? { siniestro: elegido } : null),
+          // La carátula lleva siempre su siniestro (así al importar el mismo PDF se sustituye en vez de duplicarse).
+          ...((varios || tipo === 'caratula') && elegido ? { siniestro: elegido } : null),
         });
         if (!ok) await almacen.borrar(id);
         else {
@@ -175,6 +176,7 @@ export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
             <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Coche cerrado: reábrelo para adjuntar o quitar documentos.</Text>
           ) : (
             <View style={estilos.chips}>
+              <Boton pequeno icono="add" texto="Carátula" onPress={() => adjuntar('caratula')} />
               <Boton pequeno icono="add" texto="Rehúse de daños" onPress={() => adjuntar('rehuse')} />
               <Boton pequeno icono="add" texto="Peritación" onPress={() => adjuntar('peritacion')} />
               <Boton pequeno icono="add" texto="Otro" onPress={() => adjuntar('otro')} />
