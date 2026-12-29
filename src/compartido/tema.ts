@@ -84,6 +84,9 @@ const OSCURO: Colores = {
   velo: 'rgba(0, 0, 0, 0.6)',
 };
 
+// Verde de «franquicia aceptada» (se lee con texto blanco en claro y en oscuro).
+export const VERDE_FQ = '#1F7A45';
+
 // Espacios estándar (múltiplos de 4).
 export const ESPACIO = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;
 // Radio de las esquinas.

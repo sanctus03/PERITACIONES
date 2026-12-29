@@ -6,6 +6,26 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.7.0 · Devolver y visita infructuosa
+
+*29 de diciembre de 2026*
+
+- En «Editar coche», junto a «Cerrar coche» hay dos botones nuevos: **«Devolver»** y **«Visita infructuosa»**. También mandan el coche a Cerrados (dos pulsaciones y «Deshacer»), dejando apuntado el motivo.
+- En Cerrados, esos coches llevan una etiqueta con el motivo y se pueden buscar por él. Al reabrirlos, el motivo se quita.
+- El motivo va en las copias de seguridad y en el CSV de Cerrados (columna «MOTIVO CIERRE»).
+
+---
+
+## 2.6.0 · Franquicia aceptada por cobertura de lunas
+
+*29 de diciembre de 2026*
+
+- Al importar una carátula o adjuntar su PDF al coche, si todos los daños declarados son de lunas, la franquicia queda aceptada y en la lista pone en verde «Franquicia aceptada por cobertura lunas».
+- No se aplica a la luna del techo (techo solar o panorámico) ni cuando el siniestro es un robo: ahí todo sigue como antes.
+- Si el coche tiene varias carátulas, solo cuenta cuando todas son de lunas cubiertas.
+
+---
+
 ## 2.5.1 · Talleres nuevos al leer carátulas
 
 *28 de diciembre de 2026*

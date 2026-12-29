@@ -9,7 +9,7 @@
 // =============================================================================
 
 // Tipos de datos.
-import type { Coche, Taller } from './tipos';
+import { textoMotivoCierre, type Coche, type Taller } from './tipos';
 
 // -----------------------------------------------------------------------------
 // Texto
@@ -342,7 +342,7 @@ export function cocheCoincide(coche: Coche, taller: Taller | undefined, busqueda
   if (!buscado) return true;
   // Todo el texto del coche junto, sin espacios.
   const texto = normalizar(
-    [...(coche.siniestros ?? []), coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, coche.nombreTaller, taller?.telefono].join(' '),
+    [...(coche.siniestros ?? []), coche.modelo, coche.matricula, coche.taxiDiaLibre, coche.fechaCita, coche.estado, coche.observaciones, taller?.nombre, coche.nombreTaller, taller?.telefono, textoMotivoCierre(coche.motivoCierre)].join(' '),
   ).replace(/\s/g, '');
   // Coincide si contiene lo buscado.
   return texto.includes(buscado);

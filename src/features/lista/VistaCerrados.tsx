@@ -4,7 +4,8 @@
 // Los coches que se cierran no se pierden: se guardan aquí, del cerrado más
 // reciente al más antiguo, por si hace falta recuperarlos. De cada uno se ve lo
 // importante (siniestros, modelo, matrícula, taller, fechas y observaciones),
-// se pueden consultar sus documentos y se puede «Reabrir» (vuelve a la lista) o
+// si no fue un cierre normal, una etiqueta dice el motivo (Devuelto / Visita
+// infructuosa); se pueden consultar sus documentos y se puede «Reabrir» (vuelve a la lista) o
 // «Borrar definitivamente» (dos pulsaciones; luego sale el aviso «Deshacer»).
 // Es de solo consulta: para cambiar algo, primero se reabre.
 // =============================================================================
@@ -14,7 +15,7 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { leerFechaEscrita, ordenarCerrados } from '@/datos/calculos';
-import type { Coche, Taller } from '@/datos/tipos';
+import { textoMotivoCierre, type Coche, type Taller } from '@/datos/tipos';
 import { Boton } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 import { BotonDocumentos } from './FilaCoche';
@@ -137,6 +138,10 @@ export function VistaCerrados({ talleres, cerrados, busqueda, onReabrir, onBorra
                   {[taller ? taller.nombre : coche.nombreTaller || '(SIN TALLER)', coche.fechaEntrada ? `Entrada ${fechaLarga(coche.fechaEntrada)}` : 'Sin fecha de entrada'].join(' · ')} ·
                 </Text>
                 <FechaCierre fecha={coche.fechaCierre ?? ''} onGuardar={(iso) => onCambiarFecha(coche, iso)} />
+                {/* Motivo del cierre, solo si no fue un cierre normal. */}
+                {coche.motivoCierre ? (
+                  <Text style={[estilos.pequeno, estilos.motivo, { color: colores.texto, backgroundColor: colores.avisoSuave, borderColor: colores.aviso }]}>{textoMotivoCierre(coche.motivoCierre)}</Text>
+                ) : null}
               </View>
               {coche.observaciones ? <Text style={[estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }]}>{coche.observaciones}</Text> : null}
             </View>
@@ -171,6 +176,8 @@ const estilos = StyleSheet.create({
   cuerpo: { flex: 1, minWidth: 220, gap: 3 },
   linea: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.s, alignItems: 'baseline' },
   fechas: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4 },
+  // Pastilla del motivo: texto del color principal sobre fondo suave (se lee en claro y en oscuro).
+  motivo: { fontWeight: '700', borderWidth: 1, borderRadius: RADIO.m, overflow: 'hidden', paddingHorizontal: ESPACIO.s, paddingVertical: 1, marginLeft: ESPACIO.xs },
   fechaVer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fechaEdicion: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.xs },
   campoFecha: { fontSize: 13, borderWidth: 1, borderRadius: RADIO.s, paddingHorizontal: ESPACIO.s, paddingVertical: 2, width: 110 },
