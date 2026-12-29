@@ -1,6 +1,6 @@
 # Instrucciones para Claude Code
 
-Lee y sigue [AGENTS.md](AGENTS.md) (reglas del proyecto).
+Lee y sigue [AGENTS.md](AGENTS.md) (reglas del proyecto) y, antes de cualquier cambio, la guía interna [docs/GUIA.md](docs/GUIA.md) (cómo está hecha la app). Mantén la guía al día en cada PR.
 
 ## Reparto de modelos (decisión de santiago)
 
