@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Datos.
 import { useAlmacen, useDatosCargados } from '@/datos/almacen';
 import { calcularTotales, filtrarPorAviso, idsExcedencia, leerOrdenGuardado, leerVistaGuardada, ORDEN_INICIAL, type FiltroAviso, type Orden } from '@/datos/calculos';
-import type { Coche, Taller } from '@/datos/tipos';
+import { type Coche, type Taller, textoMotivoCierre, type MotivoCierre } from '@/datos/tipos';
 // Componentes y tema.
 import { Boton, Chip } from '@/compartido/componentes';
 import { ANCHO_TABLA, ESPACIO, RADIO, useTema } from '@/compartido/tema';
@@ -293,8 +293,11 @@ export default function Pantalla() {
   }, [hayVentana, nuevoCoche, nuevoTaller]);
 
   // Tras cerrar un coche.
-  const alCerrarCoche = (coche: Coche) =>
-    setDeshacer({ texto: `${coche.modelo} ${coche.matricula} cerrado (está en Cerrados)`.trim(), accion: () => restaurarCoche(coche) });
+  const alCerrarCoche = (coche: Coche, motivo?: MotivoCierre) => {
+    // El aviso dice cómo se ha cerrado: «cerrado», «devuelto» o «visita infructuosa».
+    const como = textoMotivoCierre(motivo).toLowerCase() || 'cerrado';
+    setDeshacer({ texto: `${coche.modelo} ${coche.matricula} ${como} (está en Cerrados)`.trim(), accion: () => restaurarCoche(coche) });
+  };
   // Saca un coche de «Cerrados» y lo vuelve a poner en la lista (se deshace con «Deshacer»).
   const alReabrir = (coche: Coche) => {
     const cerrado = reabrirCoche(coche.id);

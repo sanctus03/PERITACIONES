@@ -24,7 +24,7 @@
 import { crearId, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros } from '@/datos/calculos';
 import type { Coche, Taller } from '@/datos/tipos';
 // Franquicia (cobertura y aceptación).
-import { aplicarLectura, leerFranquicia } from '@/datos/franquicia';
+import { aplicarLectura, juntarLecturas, leerFranquicia, type LecturaFranquicia } from '@/datos/franquicia';
 // Tipos de página y resultado.
 import type { PaginaPdf } from './interpretarPdf';
 import { quitarFormaLegal, type ResultadoImportar } from './leerTabla';
@@ -228,6 +228,9 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
   // Talleres por nombre y coches por matrícula.
   const porNombre = new Map<string, Taller>();
   const porMatricula = new Map<string, Coche>();
+  // Franquicia de cada coche: se juntan todas sus carátulas y se aplica al final (así la cobertura
+  // de lunas solo queda si todas lo son).
+  const lecturas = new Map<Coche, LecturaFranquicia>();
   const ahora = new Date().toISOString();
   for (const f of fichas) {
     const matricula = limpiarMatricula(f.matriculaPeritar || f.matriculaPoliza);
@@ -250,9 +253,8 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       previo.siniestros = unirSiniestros(previo.siniestros, siniestros);
       if (entrada && (!previo.fechaEntrada || entrada < previo.fechaEntrada)) previo.fechaEntrada = entrada;
       if (!previo.modelo) previo.modelo = modeloDe(f);
-      // Varios siniestros: un importe gana a «sin franquicia» y las marcas se suman.
-      if (franquicia.franquicia === 'sin' && previo.franquicia !== undefined) delete franquicia.franquicia;
-      Object.assign(previo, aplicarLectura(previo, franquicia).coche);
+      // Varios siniestros: ver juntarLecturas (datos/franquicia.ts).
+      lecturas.set(previo, juntarLecturas(lecturas.get(previo)!, franquicia));
       continue;
     }
     // Taller (o «SIN TALLER»), con su teléfono si lo trae.
@@ -276,9 +278,11 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
       observaciones: '',
       creado: ahora,
     };
-    Object.assign(coche, aplicarLectura(coche, franquicia).coche);
+    lecturas.set(coche, franquicia);
     coches.push(coche);
     porMatricula.set(matricula, coche);
   }
+  // Con todas las carátulas leídas, cada coche se queda con su franquicia.
+  for (const [coche, lectura] of lecturas) Object.assign(coche, aplicarLectura(coche, lectura).coche);
   return { talleres, coches, avisos, caratulas: fichas.length };
 }

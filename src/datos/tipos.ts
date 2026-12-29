@@ -30,6 +30,17 @@ export interface Documento {
   siniestro?: string; // Si el coche tiene varios siniestros, a cuál pertenece (opcional).
 }
 
+// Por qué se mandó un coche a «Cerrados», cuando no fue un cierre normal:
+//   - 'devuelto': el coche se devolvió («Devolver»).
+//   - 'infructuosa': se fue a verlo y la visita no sirvió («Visita infructuosa»).
+export const MOTIVOS_CIERRE = ['devuelto', 'infructuosa'] as const;
+export type MotivoCierre = (typeof MOTIVOS_CIERRE)[number];
+
+// Texto que se enseña de un motivo de cierre (vacío si es un cierre normal, sin motivo).
+export function textoMotivoCierre(motivo?: MotivoCierre): string {
+  return motivo === 'devuelto' ? 'Devuelto' : motivo === 'infructuosa' ? 'Visita infructuosa' : '';
+}
+
 // Un coche pendiente de cerrar.
 export interface Coche {
   id: string; // Identificador único.
@@ -45,10 +56,12 @@ export interface Coche {
   creado: string; // Momento en que se apuntó (ISO), para saber el orden real de alta.
   documentos?: Documento[]; // Documentos adjuntos (rehúse, peritación...). Ausente = ninguno.
   fechaCierre?: string; // Solo en los coches de «Cerrados»: día en que se cerró (AAAA-MM-DD). En los recuperados de una copia antigua, el día de esa copia (se puede cambiar a mano).
+  motivoCierre?: MotivoCierre; // Solo en «Cerrados»: por qué se cerró (devuelto o visita infructuosa). Ausente = cerrado normal.
   nombreTaller?: string; // Solo en cerrados recuperados cuyo taller ya no existe (tallerId vacío): su nombre, para seguir mostrándolo.
   franquicia?: number | 'sin'; // Importe de la franquicia en €, o 'sin'. Ausente = no se sabe.
   franquiciaAceptada?: boolean; // true = franquicia aceptada (marcada a mano o leída de la carátula).
   franquiciaNoAplica?: boolean; // true = la carátula dice que no se aplica la franquicia (no hay que cobrarla).
+  franquiciaCoberturaLunas?: true; // true = aceptada porque es un siniestro de lunas cubierto (va siempre con «aceptada»).
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 

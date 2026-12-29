@@ -198,12 +198,31 @@ describe('cerrados en la copia y el CSV', () => {
     expect(final.cerrados?.[0].documentos).toHaveLength(1);
     fijarAlmacenBlobs(null);
   });
+  it('ida y vuelta del motivo de cierre (devuelto y visita infructuosa)', () => {
+    const motivos: Datos = { ...datos, cerrados: [{ ...cerrado, motivoCierre: 'devuelto' }, { ...cerrado, id: 'k2', documentos: [], motivoCierre: 'infructuosa' }] };
+    expect(leerCopia(crearCopia(motivos)).cerrados?.map((c) => c.motivoCierre)).toEqual(['devuelto', 'infructuosa']);
+  });
+  it('ignora un motivo que no existe, y el de un coche de la lista', () => {
+    const rara = JSON.stringify({ app: 'coches-para-cerrar', formato: 1, talleres: datos.talleres, coches: [{ ...datos.coches[0], motivoCierre: 'devuelto' }], cerrados: [{ ...cerrado, motivoCierre: 'otra cosa' }] });
+    const leido = leerCopia(rara);
+    expect(leido.coches[0]).not.toHaveProperty('motivoCierre');
+    expect(leido.cerrados![0]).not.toHaveProperty('motivoCierre');
+  });
+  it('el CSV de Cerrados lleva MOTIVO CIERRE (vacío en un cierre normal)', () => {
+    const motivos: Datos = { ...datos, cerrados: [{ ...cerrado, motivoCierre: 'devuelto' }, { ...cerrado, id: 'k2', motivoCierre: 'infructuosa' }, { ...cerrado, id: 'k3' }] };
+    const filas = crearCsvCerrados(motivos).split('\r\n');
+    expect(filas[0].endsWith(';"FECHA CIERRE";"MOTIVO CIERRE"')).toBe(true);
+    expect(filas[1].endsWith(';"15-12-2026";"Devuelto"')).toBe(true);
+    expect(filas[2].endsWith(';"15-12-2026";"Visita infructuosa"')).toBe(true);
+    expect(filas[3].endsWith(';"15-12-2026";""')).toBe(true);
+    expect(crearCsv(motivos)).not.toContain('MOTIVO CIERRE');
+  });
   it('crearCsv solo lleva los coches de la lista; crearCsvCerrados lleva FECHA CIERRE', () => {
     expect(crearCsv(con)).not.toContain('9999ZZZ');
     const filas = crearCsvCerrados(con).split('\r\n');
-    expect(filas[0].endsWith('"FECHA CIERRE"')).toBe(true);
+    expect(filas[0].endsWith('"FECHA CIERRE";"MOTIVO CIERRE"')).toBe(true);
     expect(filas).toHaveLength(2);
     expect(filas[1]).toContain('"9999ZZZ"');
-    expect(filas[1].endsWith('"15-12-2026"')).toBe(true);
+    expect(filas[1].endsWith('"15-12-2026";""')).toBe(true);
   });
 });

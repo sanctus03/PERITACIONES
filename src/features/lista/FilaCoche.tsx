@@ -18,7 +18,7 @@ import { avisoCoche, diasDesdeBase, fechaBase, fechaCorta, textoDiasBase, textoD
 // Tipos.
 import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
-import { ESPACIO, useTema, type Colores } from '@/compartido/tema';
+import { ESPACIO, useTema, VERDE_FQ, type Colores } from '@/compartido/tema';
 // Documentos adjuntos.
 import { puedeAdjuntar } from '@/datos/documentos';
 // Franquicia.
@@ -50,8 +50,6 @@ export function PastillaAviso({ aviso }: { aviso: Aviso }) {
 
 // Texto de la marca «conf. cierre» que sale en las filas marcadas.
 const TEXTO_ESPERA = 'Conf. cierre';
-// Verde de «franquicia aceptada» (se lee con texto blanco en claro y en oscuro).
-const VERDE_FQ = '#1F7A45';
 // Ancho fijo de la columna del botón «Conf. cierre» en la tabla.
 const ANCHO_MARCA = 112;
 
@@ -119,7 +117,15 @@ function BotonFranquicia({ coche, onPress }: { coche: Coche; onPress: () => void
   const marcada = !!coche.franquiciaAceptada || !!coche.franquiciaNoAplica;
   if (coche.franquicia === 'sin' && !marcada) return <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Sin FQ</Text>;
   const importe = typeof coche.franquicia === 'number' ? textoImporte(coche.franquicia) : '';
-  const texto = coche.franquiciaAceptada ? '✓ FQ aceptada' : coche.franquiciaNoAplica ? '✓ FQ no aplica' : `FQ ${importe}`.trim();
+  // Aceptada por la cobertura de lunas: se dice entero (en dos o tres líneas, sin ensanchar la columna).
+  const lunas = !!coche.franquiciaAceptada && !!coche.franquiciaCoberturaLunas;
+  const texto = lunas
+    ? '✓ Franquicia aceptada por cobertura lunas'
+    : coche.franquiciaAceptada
+      ? '✓ FQ aceptada'
+      : coche.franquiciaNoAplica
+        ? '✓ FQ no aplica'
+        : `FQ ${importe}`.trim();
   return (
     <Pressable
       accessibilityRole="button"
@@ -131,9 +137,9 @@ function BotonFranquicia({ coche, onPress }: { coche: Coche; onPress: () => void
         e.stopPropagation();
         onPress();
       }}
-      style={[estilos.botonEspera, marcada ? { backgroundColor: VERDE_FQ, borderColor: VERDE_FQ } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
+      style={[estilos.botonEspera, lunas && estilos.botonLunas, marcada ? { backgroundColor: VERDE_FQ, borderColor: VERDE_FQ } : { borderColor: colores.separador, backgroundColor: colores.tarjeta }]}
     >
-      <Text style={[estilos.textoEspera, { color: marcada ? '#FFFFFF' : colores.textoSecundario }]} numberOfLines={1}>
+      <Text style={[estilos.textoEspera, lunas && estilos.textoLunas, { color: marcada ? '#FFFFFF' : colores.textoSecundario }]} numberOfLines={lunas ? undefined : 1}>
         {texto}
       </Text>
     </Pressable>
@@ -530,6 +536,9 @@ const estilos = StyleSheet.create({
   flexible: { flex: 1 },
   botonEspera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 8, minHeight: 28 },
   textoEspera: { fontSize: 12, fontWeight: '700' },
+  // Botón de «aceptada por cobertura lunas»: texto largo que se parte en varias líneas.
+  botonLunas: { maxWidth: 170, flexShrink: 1, paddingVertical: ESPACIO.xs },
+  textoLunas: { flexShrink: 1 },
   etiquetaEspera: { fontWeight: '700' },
   nota: { alignSelf: 'stretch', minHeight: 24, justifyContent: 'center' },
   campoNota: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 14 },

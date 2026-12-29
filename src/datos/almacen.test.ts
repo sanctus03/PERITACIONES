@@ -401,6 +401,27 @@ describe('carpeta «Cerrados»', () => {
     expect(useAlmacen.getState().cerrados).toHaveLength(0);
     expect(useAlmacen.getState().coches.find((c) => c.id === a)?.fechaCierre).toBeUndefined();
   });
+  it('cerrar con motivo lo apunta; sin motivo no queda ninguno', () => {
+    const { a, b } = crear();
+    // Lo devuelto es el coche tal como estaba (para deshacer): sin motivo.
+    expect(useAlmacen.getState().cerrarCoche(a, 'devuelto')).not.toHaveProperty('motivoCierre');
+    useAlmacen.getState().cerrarCoche(b);
+    const [normal, devuelto] = useAlmacen.getState().cerrados;
+    expect(devuelto.motivoCierre).toBe('devuelto');
+    expect(normal).not.toHaveProperty('motivoCierre');
+  });
+  it('deshacer y reabrir quitan el motivo del cierre', () => {
+    const { a, b } = crear();
+    const antes = useAlmacen.getState().cerrarCoche(a, 'infructuosa')!;
+    useAlmacen.getState().restaurarCoche(antes);
+    useAlmacen.getState().cerrarCoche(b, 'devuelto');
+    const cerrado = useAlmacen.getState().reabrirCoche(b)!;
+    // El cerrado que devuelve reabrir conserva el motivo, para que deshacer lo reponga.
+    expect(cerrado.motivoCierre).toBe('devuelto');
+    for (const coche of useAlmacen.getState().coches) expect(coche).not.toHaveProperty('motivoCierre');
+    useAlmacen.getState().restaurarCerrados([cerrado]);
+    expect(useAlmacen.getState().cerrados[0].motivoCierre).toBe('devuelto');
+  });
   it('el último cerrado va primero', () => {
     const { a, b } = crear();
     useAlmacen.getState().cerrarCoche(a);
