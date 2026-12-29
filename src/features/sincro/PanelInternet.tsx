@@ -14,7 +14,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Boton, Campo } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Sincronización.
-import { crearCuenta, decidir, entrar, recuperarCopiaPrevia, salir, sincronizarAhora, textoEstado, useEstadoSincro } from '@/sincro/control';
+import { crearCuenta, decidir, entrar, recuperarCopiaPrevia, salir, sincronizarAhora, textoArchivos, textoEstado, useEstadoSincro } from '@/sincro/control';
 import { leerCopiaPrevia, type CopiaPrevia } from '@/sincro/copia-previa';
 
 interface Props {
@@ -75,6 +75,8 @@ export function PanelInternet({ onRecuperada }: Props) {
   };
 
   const colorEstado = fase === 'error' ? colores.grave : fase === 'pendiente' || fase === 'preguntar' ? colores.aviso : colores.texto;
+  // Cómo van los archivos de los documentos (solo con la cuenta abierta).
+  const lineaArchivos = cuenta ? textoArchivos(estado.archivos) : '';
   const diaCopia = copia ? new Date(copia.fecha).toLocaleDateString('es-ES') : '';
 
   return (
@@ -82,6 +84,11 @@ export function PanelInternet({ onRecuperada }: Props) {
       <Text accessibilityLiveRegion="polite" style={[estilos.estado, { color: colorEstado }]}>
         {textoEstado(estado)}
       </Text>
+      {lineaArchivos ? (
+        <Text accessibilityLiveRegion="polite" style={[estilos.texto, { color: estado.archivos.enCurso ? colores.textoSecundario : colores.aviso }]}>
+          {lineaArchivos}
+        </Text>
+      ) : null}
       {aviso ? <Text style={[estilos.texto, { color: aviso.error ? colores.grave : colores.texto }]}>{aviso.texto}</Text> : null}
 
       {fase === 'preguntar' ? (
@@ -154,7 +161,7 @@ export function PanelInternet({ onRecuperada }: Props) {
       ) : null}
 
       <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>
-        Se sincronizan talleres, coches y cerrados. De los documentos adjuntos solo la ficha: el archivo se queda en cada equipo.
+        Se sincronizan talleres, coches, cerrados y también los archivos de los documentos (guardados de forma privada en tu cuenta: solo se ven entrando con ella).
       </Text>
     </View>
   );

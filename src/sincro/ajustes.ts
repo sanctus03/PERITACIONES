@@ -27,3 +27,6 @@ export const CLAVE_SESION = 'peritar-sincro-sesion';
 export const CLAVE_SINCRO = 'peritar-sincro-base';
 // Copia de los datos del equipo hecha antes de la primera sincronización.
 export const CLAVE_COPIA_PREVIA = 'peritar-sincro-copia-previa';
+// Almacén privado de Supabase Storage con los archivos de los documentos
+// (el de la sandbox es otro: «peritar-sandbox-documentos»). NO CAMBIARLO.
+export const BUCKET_DOCUMENTOS = 'peritar-real-documentos';

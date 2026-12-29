@@ -18,6 +18,8 @@ import type { Datos } from '@/datos/tipos';
 const TABLA = 'peritar_real';
 // Segundos que se espera una respuesta (para que una conexión colgada no bloquee la sincronización).
 const ESPERA_SEGUNDOS = 20;
+// Los archivos (hasta 25 MB) tardan más en subir o bajar con una conexión lenta.
+const ESPERA_SEGUNDOS_ARCHIVOS = 180;
 
 // Crea el cliente. La sesión se guarda con su propio nombre.
 export function crearCliente(): SupabaseClient {
@@ -26,7 +28,8 @@ export function crearCliente(): SupabaseClient {
     global: {
       fetch: (direccion, opciones) => {
         const corte = new AbortController();
-        const reloj = setTimeout(() => corte.abort(), ESPERA_SEGUNDOS * 1000);
+        const segundos = String(direccion).includes('/storage/v1/object/') ? ESPERA_SEGUNDOS_ARCHIVOS : ESPERA_SEGUNDOS;
+        const reloj = setTimeout(() => corte.abort(), segundos * 1000);
         return fetch(direccion, { ...opciones, signal: opciones?.signal ?? corte.signal }).finally(() => clearTimeout(reloj));
       },
     },

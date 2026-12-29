@@ -14,7 +14,7 @@ Lee primero la guía interna [docs/GUIA.md](docs/GUIA.md): qué hace cada parte,
 - Pantalla **Avisos**: los coches que han llegado a 1 semana, en «+1 mes», «+14 días» y «+1 semana» (cada uno solo en el más alto), separados por número de días, los más antiguos primero.
 - **Nunca** avisos ni recordatorios de citas (ni en la app ni programados).
 - Interfaz **escueta, fácil y rápida**. Diseño propio (no copiar el de Auren Finance).
-- Los datos se guardan siempre primero en el dispositivo y, solo si se ha entrado en una cuenta, además hay una copia en Supabase (tabla `peritar_real`, una fila por usuario protegida con RLS; ver `supabase/esquema.sql`). Los archivos adjuntos no se suben.
+- Los datos se guardan siempre primero en el dispositivo y, solo si se ha entrado en una cuenta, además hay una copia en Supabase (tabla `peritar_real`, una fila por usuario protegida con RLS; ver `supabase/esquema.sql`). Los archivos de los documentos se suben al almacén privado `peritar-real-documentos` de Supabase Storage (una carpeta por usuario, RLS; nunca el de la sandbox).
 - Nunca cambies los nombres de las claves `peritar-sincro-*` (sesión, base de la mezcla y copia de antes de sincronizar) ni subas la clave secreta de Supabase (la publishable es pública).
 - Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
 - Nunca cambies el nombre del almacenamiento (`coches-para-cerrar-datos`) ni la marca `"app": "coches-para-cerrar"` de las copias: los datos guardados dejarían de abrirse.

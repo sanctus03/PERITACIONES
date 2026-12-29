@@ -5,7 +5,8 @@
 // entrado en una cuenta, además se sincronizan con internet:
 //   al entrar, al cambiar algo (2 s después), al volver a la ventana, al
 //   recuperar la conexión, cada 30 s y cuando otro equipo sube cambios.
-// Los archivos adjuntos NO se suben (solo su ficha).
+// Después de cada pasada correcta de los datos se sincronizan también los
+// ARCHIVOS de los documentos adjuntos (archivos.ts), sin hacer esperar a los datos.
 // =============================================================================
 
 // Almacenamiento del dispositivo.
@@ -18,14 +19,17 @@ import { create } from 'zustand';
 
 // Datos del dispositivo.
 import { NOMBRE_ALMACEN, useAlmacen } from '@/datos/almacen';
+import { almacenBlobs, fijarTraerDeInternet, idsDocumentos } from '@/datos/documentos';
 import type { Datos } from '@/datos/tipos';
 // Piezas de la sincronización.
 import { CLAVE_SINCRO, SERVICIO } from './ajustes';
+import { sincronizarArchivos } from './archivos';
 import { datosDeCopiaPrevia, hacerCopiaPrevia, type CopiaPrevia } from './copia-previa';
 import { esSinConexion, textoError } from './errores';
 import { mismosDatos } from './mezcla';
 import { sincronizarUna, type Decision, type Marca } from './motor';
 import { crearCliente, escucharCambios, remotoDe } from './nube';
+import { nubeArchivosDe } from './nubeArchivos';
 
 // En qué situación está.
 export type Fase = 'fuera' | 'sincronizando' | 'sincronizado' | 'pendiente' | 'preguntar' | 'error';
@@ -35,10 +39,37 @@ interface EstadoSincro {
   detalle: string; // Mensaje de error o de aviso.
   hora: Date | null; // Última sincronización correcta.
   correo: string; // Cuenta con la que se ha entrado ('' = ninguna).
+  archivos: EstadoArchivos; // Cómo van los archivos de los documentos.
 }
 
-export const useEstadoSincro = create<EstadoSincro>(() => ({ fase: 'fuera', detalle: '', hora: null, correo: '' }));
+export interface EstadoArchivos {
+  pendientesSubir: number;
+  pendientesBajar: number;
+  errores: number;
+  faltan: number; // Documentos que no están ni en este equipo ni en internet.
+  enCurso: boolean;
+}
+
+const SIN_ARCHIVOS: EstadoArchivos = { pendientesSubir: 0, pendientesBajar: 0, errores: 0, faltan: 0, enCurso: false };
+
+export const useEstadoSincro = create<EstadoSincro>(() => ({ fase: 'fuera', detalle: '', hora: null, correo: '', archivos: SIN_ARCHIVOS }));
 const poner = (cambios: Partial<EstadoSincro>) => useEstadoSincro.setState(cambios);
+
+// Línea sobre los archivos de los documentos ('' = nada que contar).
+export function textoArchivos({ pendientesSubir, pendientesBajar, errores, faltan, enCurso }: EstadoArchivos): string {
+  const cuantos = (n: number) => `${n} ${n === 1 ? 'documento' : 'documentos'}`;
+  if (enCurso) {
+    if (pendientesSubir) return `Subiendo documentos: ${pendientesSubir} ${pendientesSubir === 1 ? 'pendiente' : 'pendientes'}`;
+    if (pendientesBajar) return `Bajando documentos: ${pendientesBajar} ${pendientesBajar === 1 ? 'pendiente' : 'pendientes'}`;
+  }
+  if (errores) {
+    if (pendientesSubir) return `${cuantos(pendientesSubir)} no se ${pendientesSubir === 1 ? 'ha' : 'han'} podido subir; se reintentará.`;
+    if (pendientesBajar) return `${cuantos(pendientesBajar)} no se ${pendientesBajar === 1 ? 'ha' : 'han'} podido bajar; se reintentará.`;
+    return 'No se han podido sincronizar los documentos; se reintentará.';
+  }
+  if (faltan) return `${cuantos(faltan)} no ${faltan === 1 ? 'está' : 'están'} ni en este equipo ni en internet: abre la app donde se ${faltan === 1 ? 'adjuntó' : 'adjuntaron'}.`;
+  return '';
+}
 
 // Texto de la línea de estado.
 export function textoEstado({ fase, detalle, hora }: Pick<EstadoSincro, 'fase' | 'detalle' | 'hora'>): string {
@@ -74,6 +105,9 @@ let aplicando = false;
 let esperaCambio: ReturnType<typeof setTimeout> | undefined;
 let marcaEnMemoria: (Marca & { cuenta: string }) | null = null;
 
+let archivosEnCurso: Promise<void> | null = null;
+let repetirArchivos = false;
+
 // Datos actuales del dispositivo.
 function leerLocal(): Datos {
   const { talleres, coches, cerrados } = useAlmacen.getState();
@@ -104,6 +138,76 @@ function dejarCanal() {
   dejarDeEscuchar?.();
   dejarDeEscuchar = null;
   escuchando = '';
+  // Sin sesión tampoco se traen archivos.
+  fijarTraerDeInternet(null);
+}
+
+// Una pasada de los archivos de los documentos con la cuenta que esté abierta ahora.
+async function unaPasadaArchivos() {
+  const actual = cliente;
+  const mia = generacion;
+  const vigente = () => mia === generacion;
+  const local = almacenBlobs();
+  const marca = marcaEnMemoria;
+  if (Platform.OS !== 'web' || !local || !actual || !marca) return;
+  const ponerArchivos = (archivos: EstadoArchivos) => {
+    if (vigente()) poner({ archivos });
+  };
+  try {
+    const { data } = await actual.auth.getSession();
+    const usuario = data.session?.user.id;
+    // La marca dice de qué cuenta son los datos: tiene que ser la de la sesión.
+    if (!usuario || !vigente() || marca.cuenta !== `${SERVICIO.url}|${usuario}`) return;
+    const { coches, cerrados = [] } = leerLocal();
+    const antes = useEstadoSincro.getState().archivos;
+    let progreso = { pendientesSubir: antes.pendientesSubir, pendientesBajar: antes.pendientesBajar, errores: antes.errores };
+    ponerArchivos({ ...antes, enCurso: true });
+    const resumen = await sincronizarArchivos({
+      local,
+      nube: nubeArchivosDe(actual, usuario),
+      documentos: [...coches, ...cerrados].flatMap((c) => c.documentos ?? []),
+      // Lo que internet aún referencia (un cambio de aquí sin subir) tampoco se borra.
+      conservar: idsDocumentos([...marca.base.coches, ...(marca.base.cerrados ?? [])]),
+      vigente,
+      ahora: new Date(),
+      alProgresar: (p) => {
+        progreso = p;
+        ponerArchivos({ ...p, faltan: antes.faltan, enCurso: true });
+      },
+    });
+    ponerArchivos({ ...progreso, errores: resumen.errores, faltan: resumen.faltan, enCurso: false });
+  } catch {
+    // No se ha podido ni mirar lo que hay en internet: la siguiente pasada lo intenta otra vez.
+    ponerArchivos({ ...SIN_ARCHIVOS, errores: 1 });
+  }
+}
+
+// Sincroniza los archivos sin hacer esperar a nadie. Si ya hay una pasada, se repite al acabar.
+function sincronizarArchivosAhora() {
+  if (archivosEnCurso) {
+    repetirArchivos = true;
+    return;
+  }
+  // Con varias pestañas abiertas, solo una a la vez (turno aparte del de los datos).
+  const conTurno = () =>
+    Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`${CLAVE_SINCRO}-archivos`, unaPasadaArchivos) : unaPasadaArchivos();
+  archivosEnCurso = (async () => {
+    do {
+      repetirArchivos = false;
+      await conTurno();
+    } while (repetirArchivos);
+  })().finally(() => {
+    archivosEnCurso = null;
+  });
+}
+
+// Para que se pueda abrir un documento que todavía no se ha bajado.
+function registrarTraer(actual: SupabaseClient, usuario: string) {
+  const mia = generacion;
+  fijarTraerDeInternet(async (id) => {
+    if (mia !== generacion) return undefined;
+    return nubeArchivosDe(actual, usuario).bajar(id);
+  });
 }
 
 // Una sincronización completa.
@@ -121,6 +225,7 @@ async function unaPasada() {
     if (!sesion) {
       dejarCanal();
       marcaEnMemoria = null;
+      poner({ archivos: SIN_ARCHIVOS });
       // Si había una cuenta abierta y ya no hay sesión, se avisa (con «Salir» no se llega aquí con correo).
       if (useEstadoSincro.getState().correo) poner({ fase: 'error', detalle: 'Se ha cerrado la sesión: vuelve a entrar.', correo: '' });
       return;
@@ -132,6 +237,7 @@ async function unaPasada() {
       dejarCanal();
       escuchando = cuenta;
       dejarDeEscuchar = escucharCambios(actual, usuario, () => void sincronizarAhora());
+      registrarTraer(actual, usuario);
     }
     const marca = await leerMarca(cuenta);
     marcaEnMemoria = marca;
@@ -156,6 +262,8 @@ async function unaPasada() {
     // Si se ha cambiado algo mientras tanto, queda pendiente (la siguiente pasada lo sube).
     const alDia = mismosDatos(leerLocal(), resultado.marca.base);
     poner({ fase: alDia ? 'sincronizado' : 'pendiente', detalle: '', hora: new Date() });
+    // Los datos ya están: ahora los archivos, por su cuenta.
+    sincronizarArchivosAhora();
   } catch (error) {
     if (!vigente()) return;
     if (esSinConexion(error)) poner({ fase: 'pendiente', detalle: 'Sin conexión: pendiente de subir' });
@@ -222,7 +330,7 @@ export async function salir(): Promise<void> {
   decisionPendiente = undefined;
   marcaEnMemoria = null;
   // Primero el correo: así el aviso de «sesión cerrada» no salta al salir a propósito.
-  poner({ fase: 'fuera', detalle: '', hora: null, correo: '' });
+  poner({ fase: 'fuera', detalle: '', hora: null, correo: '', archivos: SIN_ARCHIVOS });
   await cliente?.auth.signOut({ scope: 'local' });
   await AsyncStorage.removeItem(CLAVE_SINCRO);
 }
