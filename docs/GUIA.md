@@ -6,7 +6,7 @@ Mapa de **cómo está hecha la app**, para no tener que revisarla entera antes d
 >
 > Aquí no va **ningún dato real** (coches, matrículas, talleres, teléfonos, siniestros): el repositorio es público.
 
-**Al día con:** versión 2.8.0 · almacén v7 · novedades 2.4.0.
+**Al día con:** versión 2.8.1 · almacén v7 · novedades 2.4.0.
 
 ---
 
@@ -49,7 +49,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `documentos.ts`: archivos adjuntos en IndexedDB.
 
 **Pantallas parciales** (`src/features/`)
-- `lista/`: `Vistas.tsx` (tabla Coches ordenable y Por taller), `VistaAvisos.tsx`, `VistaCerrados.tsx`, `FilaCoche.tsx` (fila, columnas, pastilla de aviso, botón FQ y documentos), `notaEnEdicion.ts` (nota rápida de observaciones; evita que un clic abra la ficha mientras se edita).
+- `lista/`: `Vistas.tsx` (tabla Coches ordenable y Por taller), `VistaAvisos.tsx`, `VistaCerrados.tsx`, `FilaCoche.tsx` (fila, columnas, pastilla de aviso, botones FQ, documentos y «Carátula», que abre la carátula más reciente sin entrar en el coche; también en Cerrados), `notaEnEdicion.ts` (nota rápida de observaciones; evita que un clic abra la ficha mientras se edita).
 - `coches/FormularioCoche.tsx`: alta/edición; botones Cerrar coche, Devolver, Visita infructuosa.
 - `talleres/FormularioTaller.tsx`: alta/edición/borrado de taller (con excedencia).
 - `copia/VentanaDatos.tsx`: ventana Datos con pestañas Talleres, Coches, Copia, Internet. `archivos.ts` / `archivos.web.ts`: elegir y descargar archivos.

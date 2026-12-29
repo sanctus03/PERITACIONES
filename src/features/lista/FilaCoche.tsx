@@ -10,7 +10,7 @@
 
 // Componentes básicos.
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 // Cálculos de fechas y avisos.
@@ -20,7 +20,7 @@ import type { Coche, Taller } from '@/datos/tipos';
 // Tema.
 import { ESPACIO, useTema, VERDE_FQ, type Colores } from '@/compartido/tema';
 // Documentos adjuntos.
-import { puedeAdjuntar } from '@/datos/documentos';
+import { abrirDocumento, puedeAdjuntar } from '@/datos/documentos';
 // Franquicia.
 import { textoImporte } from '@/datos/franquicia';
 // Nota que se está escribiendo (vive fuera de la fila).
@@ -107,6 +107,44 @@ export function BotonDocumentos({ coche, onPress }: { coche: Coche; onPress: () 
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+// Botón «Carátula»: abre la carátula en una pestaña nueva sin entrar en el coche. Solo sale si el coche tiene una
+// (y donde se pueden adjuntar archivos). Con varias (varios siniestros) abre la más reciente.
+export function BotonCaratula({ coche }: { coche: Coche }) {
+  const { colores } = useTema();
+  // Mensaje si no se puede abrir (el archivo se guardó en otro equipo o navegador).
+  const [error, setError] = useState('');
+  // La más reciente por su fecha (AAAA-MM-DDTHH:MM..., se puede comparar como texto).
+  const caratula = (coche.documentos ?? []).filter((d) => d.tipo === 'caratula').sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  if (!caratula || !puedeAdjuntar()) return null;
+  return (
+    <View style={estilos.cajaCaratula}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={caratula.siniestro ? `Ver carátula del siniestro ${caratula.siniestro}` : 'Ver carátula'}
+        hitSlop={6}
+        onPress={(e) => {
+          // Que el toque no llegue a la fila (no abrir el formulario).
+          e.stopPropagation();
+          setError('');
+          // Sin esperar nada antes: la pestaña se tiene que abrir con el propio toque o el navegador la bloquea.
+          abrirDocumento(caratula).catch(() => setError('No está en este equipo'));
+        }}
+        style={[estilos.botonEspera, { borderColor: colores.primario, backgroundColor: colores.tarjeta }]}
+      >
+        <Ionicons name="document-text-outline" size={15} color={colores.primario} />
+        <Text style={[estilos.textoEspera, { color: colores.primario }]} numberOfLines={1}>
+          Carátula
+        </Text>
+      </Pressable>
+      {error ? (
+        <Text style={[estilos.pequeno, { color: colores.grave }]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -442,6 +480,7 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
           <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
           <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
           <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
+          <BotonCaratula coche={coche} />
         </View>
       </Pressable>
     );
@@ -459,11 +498,12 @@ export function FilaCoche({ coche, taller, onAbrirTaller, sinTaller = false, exc
       ]}
     >
       {/* Siniestros arriba del todo, y a la derecha el botón «Conf. cierre» (no abre el formulario). */}
-      <View style={estilos.lineaFicha}>
-        <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible]}>
+      <View style={[estilos.lineaFicha, estilos.lineaBotones]}>
+        <Text style={[estiloSecundario, estilos.siniestro, estilos.flexible, estilos.siniestrosFicha]}>
           {coche.siniestros.length > 0 ? `Siniestro ${coche.siniestros.join(' · ')}` : ''}
         </Text>
         <BotonDocumentos coche={coche} onPress={onAbrirDocumentos} />
+        <BotonCaratula coche={coche} />
         <BotonFranquicia coche={coche} onPress={onAlternarFranquicia} />
         <BotonEspera marcado={marcado} onPress={onAlternarMarca} />
       </View>
@@ -534,6 +574,10 @@ const estilos = StyleSheet.create({
   ficha: { paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.m - 2, gap: 3, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: 4 },
   lineaFicha: { flexDirection: 'row', gap: ESPACIO.s, alignItems: 'baseline', justifyContent: 'space-between' },
   flexible: { flex: 1 },
+  // Primera línea de la ficha del móvil: si los botones no caben, pasan a la línea siguiente.
+  lineaBotones: { flexWrap: 'wrap' },
+  siniestrosFicha: { minWidth: 120 },
+  cajaCaratula: { alignItems: 'flex-start', gap: 2 },
   botonEspera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, borderWidth: 1, borderRadius: 14, paddingHorizontal: 8, minHeight: 28 },
   textoEspera: { fontSize: 12, fontWeight: '700' },
   // Botón de «aceptada por cobertura lunas»: texto largo que se parte en varias líneas.

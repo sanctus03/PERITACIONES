@@ -6,6 +6,15 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.8.1 · Ver la carátula desde la lista
+
+*29 de diciembre de 2026*
+
+- Los coches con carátula tienen un botón **«Carátula»** en la propia lista (también en «Cerrados»): la abre en otra pestaña sin entrar en el coche. Si hay varias, abre la más reciente.
+- Si el archivo no está guardado en este equipo, lo dice debajo del botón.
+
+---
+
 ## 2.8.0 · Carátula en el expediente del coche
 
 *29 de diciembre de 2026*
