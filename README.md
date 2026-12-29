@@ -37,4 +37,4 @@ npm run lint         # estilo
 npm run web:exportar # generar la web app en dist/
 ```
 
-Reglas del proyecto en [AGENTS.md](AGENTS.md) y reparto de modelos de Claude Code en [CLAUDE.md](CLAUDE.md). Versiones en [CHANGELOG.md](CHANGELOG.md).
+Guía interna (cómo está hecha) en [docs/GUIA.md](docs/GUIA.md), reglas del proyecto en [AGENTS.md](AGENTS.md) y reparto de modelos de Claude Code en [CLAUDE.md](CLAUDE.md). Versiones en [CHANGELOG.md](CHANGELOG.md).

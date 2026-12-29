@@ -2,6 +2,10 @@
 
 App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálculo «COCHES PARA CERRAR»: coches pendientes de cerrar, agrupados por taller.
 
+## Antes de cambiar nada
+
+Lee primero la guía interna [docs/GUIA.md](docs/GUIA.md): qué hace cada parte, en qué archivo está y qué no se toca. Así no hace falta revisar la app entera. **Cada PR que cambie el funcionamiento, los datos guardados o los archivos la actualiza también** (y su línea «Al día con»).
+
 ## Lo que la app debe hacer siempre (decisiones de santiago)
 
 - Mantener **todas** las funciones de la hoja: talleres con nombre y teléfono, coches con modelo, matrícula, taxi día libre, fecha de entrada, fecha de cita, estado tras semana y observaciones; una única tabla de **Coches** con columnas ordenables (por defecto por taller A–Z; sin valor al final), la vista **Por taller** (talleres A–Z y, dentro, coches por fecha de entrada, orden fijo) y «Cerrados».
