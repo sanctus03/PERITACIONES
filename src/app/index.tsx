@@ -4,8 +4,8 @@
 // Cabecera fija (título, totales automáticos, buscador, "+ Coche", "Datos" y
 // selector de vista Coches / Por taller / Avisos / Cerrados) y debajo la lista,
 // que es lo único que se desplaza. Tocar "+1 semana", "+1 mes" o "Conf. cierre" filtra la lista. Desde aquí se abren los
-// formularios, la ventana de datos y la de novedades (en la web se abre sola la
-// primera vez). Tras cerrar un coche o borrar un taller
+// formularios, la ventana de datos y la de novedades (en la web y en el programa
+// de Windows se abre sola si hay versiones nuevas). Tras cerrar un coche o borrar un taller
 // sale una barra con "Deshacer" durante 8 segundos.
 // En el ordenador: "/" enfoca el buscador y "n" abre un coche nuevo y "t" un taller nuevo
 // (solo si no se estaba escribiendo: ver compartido/atajos.ts).
@@ -152,6 +152,8 @@ export default function Pantalla() {
   const [datosEnInternet, setDatosEnInternet] = useState(false);
   // Ventana «Novedades».
   const [novedadesAbiertas, setNovedadesAbiertas] = useState(false);
+  // Última versión cuyas novedades se cerraron (lo leído al arrancar; null si nunca).
+  const [novedadesVistas, setNovedadesVistas] = useState<string | null>(null);
   // Coche cuyos documentos se ven en su ventana (null = cerrada).
   const [idDocumentos, setIdDocumentos] = useState<string | null>(null);
   // Aviso con "Deshacer".
@@ -174,18 +176,19 @@ export default function Pantalla() {
       .catch(() => {});
   }, [cargados]);
 
-  // En la web, la primera vez tras una versión con novedades, su ventana se abre sola.
+  // En la web y en el programa de Windows, si hay versiones nuevas, la ventana «Novedades» se abre sola.
   useEffect(() => {
     AsyncStorage.getItem(CLAVE_NOVEDADES)
       .then((vista) => {
-        const protocolo = Platform.OS === 'web' ? window.location.protocol : '';
-        if (debeMostrarAviso({ plataforma: Platform.OS, protocolo, vista })) setNovedadesAbiertas(true);
+        setNovedadesVistas(vista);
+        if (debeMostrarAviso({ plataforma: Platform.OS, vista })) setNovedadesAbiertas(true);
       })
       .catch(() => {});
   }, []);
   // Al cerrarla se apunta como vista para que no vuelva a salir sola.
   const cerrarNovedades = () => {
     setNovedadesAbiertas(false);
+    setNovedadesVistas(VERSION_NOVEDADES);
     AsyncStorage.setItem(CLAVE_NOVEDADES, VERSION_NOVEDADES).catch(() => {});
   };
 
@@ -650,6 +653,7 @@ export default function Pantalla() {
       <VentanaDocumentos id={idDocumentos} onCerrar={() => setIdDocumentos(null)} />
       <VentanaNovedades
         visible={novedadesAbiertas}
+        vista={novedadesVistas}
         onCerrar={cerrarNovedades}
         onAbrirInternet={() => {
           cerrarNovedades();

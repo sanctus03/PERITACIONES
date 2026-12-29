@@ -1,37 +1,43 @@
 // =============================================================================
 // VENTANA «NOVEDADES»
 // -----------------------------------------------------------------------------
-// Cuenta en pocas líneas la sincronización por internet y ofrece el programa de
-// Windows. En la web se abre sola la primera vez (ver aviso.ts) y siempre se
-// puede volver a abrir con el botón «Novedades» de la cabecera.
+// Cuenta lo nuevo de todas las versiones desde la última vez que se cerró (ver
+// notas.ts) y ofrece el programa de Windows. En la web y en el programa se abre
+// sola si hay algo pendiente (ver aviso.ts) y siempre se puede volver a abrir
+// con el botón «Novedades» de la cabecera.
 // =============================================================================
 
+import { useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 // Componentes y tema.
 import { Boton, Ventana } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
-// Lógica del aviso.
-import { esProgramaWindows, URL_DESCARGA } from './aviso';
+// Lógica del aviso y notas de cada versión.
+import { esProgramaWindows, novedadesPendientes, URL_DESCARGA } from './aviso';
+import { NOTAS } from './notas';
 
-// Lo que conviene saber de la sincronización, una idea por línea.
-const PUNTOS = [
-  'En Datos › Internet crea una cuenta con tu correo y una contraseña.',
-  'Entra con esa misma cuenta en todos tus equipos y verás los mismos datos.',
-  'Todo se guarda primero en el equipo: sigue funcionando sin conexión.',
-  'Antes de la primera subida se hace una copia de seguridad automática.',
-  'Los archivos adjuntos no se suben: cada uno se queda en su equipo.',
-];
+// Cuántas versiones se enseñan cuando no hay ninguna pendiente.
+const RECIENTES = 3;
 
 // Propiedades.
 interface Props {
   visible: boolean; // ¿Se ve?
+  vista: string | null; // Última versión cuyo aviso se cerró (null si nunca).
   onCerrar: () => void; // Al cerrarla.
   onAbrirInternet: () => void; // Ir a Datos › Internet.
 }
 
-export function VentanaNovedades({ visible, onCerrar, onAbrirInternet }: Props) {
+export function VentanaNovedades({ visible, vista, onCerrar, onAbrirInternet }: Props) {
   const { colores } = useTema();
+  // La versión vista solo se refresca con la ventana abierta: así su contenido no
+  // cambia mientras se desvanece al cerrarla (que es cuando se apunta la nueva).
+  const [vistaMostrada, setVistaMostrada] = useState(vista);
+  if (visible && vistaMostrada !== vista) setVistaMostrada(vista);
+  // Lo pendiente; si no hay nada (abierta con el botón), las últimas versiones.
+  const pendientes = novedadesPendientes(vistaMostrada);
+  const notas = pendientes.length ? pendientes : NOTAS.slice(0, RECIENTES);
+  const cuenta = pendientes.length === 1 ? '1 versión nueva' : `${pendientes.length} versiones nuevas`;
   // Dentro del programa de Windows no tiene sentido ofrecer su descarga.
   const enPrograma = Platform.OS === 'web' && esProgramaWindows(window.location.protocol);
   const texto = [estilos.texto, { color: colores.texto }];
@@ -39,7 +45,7 @@ export function VentanaNovedades({ visible, onCerrar, onAbrirInternet }: Props) 
   return (
     <Ventana
       visible={visible}
-      titulo="Novedades: tus datos en todos tus equipos"
+      titulo={pendientes.length ? `Novedades · ${cuenta} desde la última vez` : 'Novedades'}
       onCerrar={onCerrar}
       pie={
         <>
@@ -48,11 +54,23 @@ export function VentanaNovedades({ visible, onCerrar, onAbrirInternet }: Props) 
         </>
       }
     >
-      {/* Sincronización. */}
-      {PUNTOS.map((punto) => (
-        <View key={punto} style={estilos.punto}>
-          <Text style={secundario}>•</Text>
-          <Text style={[texto, estilos.textoPunto]}>{punto}</Text>
+      {pendientes.length === 0 && <Text style={secundario}>No hay novedades desde la última vez. Estas son las últimas versiones:</Text>}
+
+      {/* Cada versión con su encabezado, su fecha y sus puntos (si son muchas, la ventana se desplaza). */}
+      {notas.map((nota) => (
+        <View key={nota.version} style={estilos.version}>
+          <View>
+            <Text style={[estilos.titulo, { color: colores.texto }]} accessibilityRole="header">
+              Versión {nota.version} · {nota.titulo}
+            </Text>
+            <Text style={[estilos.fecha, { color: colores.textoSecundario }]}>{nota.fecha}</Text>
+          </View>
+          {nota.puntos.map((punto) => (
+            <View key={punto} style={estilos.punto}>
+              <Text style={secundario}>•</Text>
+              <Text style={[texto, estilos.textoPunto]}>{punto}</Text>
+            </View>
+          ))}
         </View>
       ))}
 
@@ -76,6 +94,8 @@ export function VentanaNovedades({ visible, onCerrar, onAbrirInternet }: Props) 
 }
 
 const estilos = StyleSheet.create({
+  version: { gap: ESPACIO.xs },
+  fecha: { fontSize: 13 },
   punto: { flexDirection: 'row', gap: ESPACIO.s },
   texto: { fontSize: 15, lineHeight: 21 },
   textoPunto: { flex: 1 },
