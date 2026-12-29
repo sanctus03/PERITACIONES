@@ -91,8 +91,8 @@ export const VERDE_FQ = '#1F7A45';
 export const ESPACIO = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;
 // Radio de las esquinas.
 export const RADIO = { s: 8, m: 12, l: 16 } as const;
-// Ancho a partir del cual la lista se ve como tabla (ordenador o tableta).
-export const ANCHO_TABLA = 760;
+// Ancho a partir del cual la lista se ve como tabla (ordenador). Por debajo las columnas no caben y sale la ficha.
+export const ANCHO_TABLA = 1100;
 
 // Devuelve los colores del modo actual.
 export function useTema(): { colores: Colores; oscuro: boolean } {
