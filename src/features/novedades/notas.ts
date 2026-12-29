@@ -16,6 +16,16 @@ export interface Nota {
 
 export const NOTAS: Nota[] = [
   {
+    version: '2.9.1',
+    fecha: '29 de diciembre de 2026',
+    titulo: 'Botones de la fila más ordenados',
+    puntos: [
+      'La carátula y los documentos (el clip) están ahora debajo del número de siniestro, también en Cerrados.',
+      '«FQ» y «Conf. cierre» van en línea, con «Conf. cierre» a la derecha del todo.',
+      'En pantallas de menos de 1100 px de ancho la lista se ve en fichas, para que nada se amontone.',
+    ],
+  },
+  {
     version: '2.9.0',
     fecha: '29 de diciembre de 2026',
     titulo: 'Novedades de todas las versiones desde tu último acceso',

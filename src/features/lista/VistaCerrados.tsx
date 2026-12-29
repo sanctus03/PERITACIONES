@@ -18,7 +18,7 @@ import { leerFechaEscrita, ordenarCerrados } from '@/datos/calculos';
 import { textoMotivoCierre, type Coche, type Taller } from '@/datos/tipos';
 import { Boton } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
-import { BotonCaratula, BotonDocumentos } from './FilaCoche';
+import { BotonesExpediente } from './FilaCoche';
 
 // Fecha AAAA-MM-DD → «dd-mm-aaaa» (vacía si no hay).
 function fechaLarga(iso?: string): string {
@@ -129,6 +129,8 @@ export function VistaCerrados({ talleres, cerrados, busqueda, onReabrir, onBorra
           <View key={coche.id} style={[estilos.fila, i > 0 && { borderTopColor: colores.separador, borderTopWidth: StyleSheet.hairlineWidth }]}>
             <View style={estilos.cuerpo}>
               {coche.siniestros.length > 0 ? <Text style={[estilos.pequeno, estilos.siniestro, { color: colores.textoSecundario }]}>Siniestro {coche.siniestros.join(' · ')}</Text> : null}
+              {/* Carátula y clip, debajo del siniestro (como en la lista). */}
+              <BotonesExpediente coche={coche} onPress={() => onAbrirDocumentos(coche.id)} />
               <View style={estilos.linea}>
                 <Text style={[estilos.texto, estilos.negrita, { color: colores.texto }]}>{coche.modelo}</Text>
                 <Text style={[estilos.texto, estilos.matricula, { color: colores.texto }]}>{coche.matricula}</Text>
@@ -146,8 +148,6 @@ export function VistaCerrados({ talleres, cerrados, busqueda, onReabrir, onBorra
               {coche.observaciones ? <Text style={[estilos.pequeno, { color: colores.textoSecundario, fontSize: 14 }]}>{coche.observaciones}</Text> : null}
             </View>
             <View style={estilos.acciones}>
-              <BotonDocumentos coche={coche} onPress={() => onAbrirDocumentos(coche.id)} />
-              <BotonCaratula coche={coche} />
               <Boton pequeno icono="arrow-undo-outline" texto="Reabrir" etiqueta={`Reabrir ${coche.modelo} ${coche.matricula}`.trim()} onPress={() => onReabrir(coche)} />
               <Boton
                 pequeno

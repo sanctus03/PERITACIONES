@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.9.1 · Botones de la fila más ordenados
+
+*29 de diciembre de 2026*
+
+- La **carátula** y los **documentos** (clip) van ahora debajo del número de siniestro, también en Cerrados.
+- **FQ** y **Conf. cierre** van en línea, con «Conf. cierre» a la derecha del todo.
+- La lista se ve como tabla a partir de 1100 px de ancho; en pantallas más estrechas salen fichas, para que nada se amontone.
+
+---
+
 ## 2.9.0 · Novedades de todas las versiones desde tu último acceso
 
 *29 de diciembre de 2026*
