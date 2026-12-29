@@ -28,9 +28,9 @@ export const TAMANO_MAXIMO_DOCUMENTO = 25 * 1024 * 1024;
 export const LIMITE_ARCHIVOS_COPIA = 50 * 1024 * 1024;
 
 // Nombre legible de cada tipo.
-export const TEXTO_TIPO_DOCUMENTO: Record<TipoDocumento, string> = { rehuse: 'Rehúse', peritacion: 'Peritación', otro: 'Otro' };
+export const TEXTO_TIPO_DOCUMENTO: Record<TipoDocumento, string> = { caratula: 'Carátula', rehuse: 'Rehúse', peritacion: 'Peritación', otro: 'Otro' };
 // Tipos en el orden en que se muestran.
-export const TIPOS_DOCUMENTO: TipoDocumento[] = ['rehuse', 'peritacion', 'otro'];
+export const TIPOS_DOCUMENTO: TipoDocumento[] = ['caratula', 'rehuse', 'peritacion', 'otro'];
 
 // Dónde se guardan los archivos (interfaz común a IndexedDB y a la versión en memoria de las pruebas).
 export interface AlmacenBlobs {
@@ -242,13 +242,14 @@ export async function aplicarArchivosCopia(datos: Datos, archivos: Record<string
 // Selector de archivos y abrir / descargar (solo web)
 // ---------------------------------------------------------------------------
 
-// Muestra el selector de archivos del navegador (se pueden elegir varios) y devuelve los elegidos.
-export function elegirArchivos(): Promise<File[]> {
+// Muestra el selector de archivos del navegador y devuelve los elegidos. Por defecto se pueden elegir
+// varios de cualquier tipo; «varios: false» deja uno solo y «acepta» limita los tipos que se ofrecen.
+export function elegirArchivos({ varios = true, acepta = 'application/pdf,image/*,*/*' }: { varios?: boolean; acepta?: string } = {}): Promise<File[]> {
   return new Promise((resolver) => {
     const entrada = document.createElement('input');
     entrada.type = 'file';
-    entrada.multiple = true;
-    entrada.accept = 'application/pdf,image/*,*/*';
+    entrada.multiple = varios;
+    entrada.accept = acepta;
     entrada.addEventListener('change', () => resolver(Array.from(entrada.files ?? [])));
     // Si cierra el selector sin elegir, ninguno.
     entrada.addEventListener('cancel', () => resolver([]));

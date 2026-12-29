@@ -48,6 +48,7 @@ export interface ResultadoImportacion {
   cochesAnadidos: number; // Coches apuntados.
   cochesOmitidos: number; // Coches cuya matrícula ya estaba (en cualquier taller) y no se repiten.
   franquiciasActualizadas?: number; // Coches que ya estaban y cuya franquicia ha cambiado con el archivo.
+  idsPorMatricula?: Record<string, string>; // Matrícula importada → id del coche de la lista (nuevo o que ya estaba).
 }
 
 // Todo lo que ofrece el almacén.
@@ -481,7 +482,9 @@ export const useAlmacen = create<Almacen>()(
         if (modo === 'sustituir') {
           // «Cerrados» solo se sustituye si el archivo trae los suyos (una hoja de cálculo no los tiene: se conservan).
           set({ talleres: datos.talleres, coches: datos.coches, ...(datos.cerrados ? { cerrados: datos.cerrados } : null) });
-          return { talleresNuevos: datos.talleres.length, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: datos.coches.length, cochesOmitidos: 0 };
+          const idsPorMatricula: Record<string, string> = {};
+          for (const c of datos.coches) if (limpiarMatricula(c.matricula)) idsPorMatricula[limpiarMatricula(c.matricula)] = c.id;
+          return { talleresNuevos: datos.talleres.length, talleresUnidos: 0, telefonosRellenados: 0, cochesAnadidos: datos.coches.length, cochesOmitidos: 0, idsPorMatricula };
         }
         // Añadir: partimos de los datos actuales.
         const talleres = get().talleres.map((t) => ({ ...t }));
@@ -499,6 +502,8 @@ export const useAlmacen = create<Almacen>()(
         let cochesAnadidos = 0;
         let cochesOmitidos = 0;
         let franquiciasActualizadas = 0;
+        // Qué coche corresponde a cada matrícula del archivo.
+        const idsPorMatricula: Record<string, string> = {};
         // Talleres que ya había (solo con ellos se comparan las palabras del nombre, no entre los nuevos).
         const previos = [...talleres];
         // Talleres del archivo.
@@ -586,12 +591,15 @@ export const useAlmacen = create<Almacen>()(
             const conLectura = aplicarLectura(completado, { franquicia: limpio.franquicia, aceptada: !!limpio.franquiciaAceptada, noAplica: !!limpio.franquiciaNoAplica, coberturaLunas: !!limpio.franquiciaCoberturaLunas });
             if (conLectura.cambiado) franquiciasActualizadas++;
             coches[posicion] = conLectura.coche;
+            idsPorMatricula[clave] = actual.id;
             cochesOmitidos++;
             continue;
           }
           // Lo añadimos.
           if (limpio.matricula) vistas.set(clave, coches.length);
-          coches.push({ id: crearId('c'), creado: importado.creado || new Date().toISOString(), ...limpio });
+          const idNuevo = crearId('c');
+          coches.push({ id: idNuevo, creado: importado.creado || new Date().toISOString(), ...limpio });
+          if (limpio.matricula) idsPorMatricula[clave] = idNuevo;
           cochesAnadidos++;
         }
         // Un taller nuevo cuyos coches eran todos repetidos (de otros talleres) sería un taller vacío y sobrante: se quita.
@@ -602,7 +610,7 @@ export const useAlmacen = create<Almacen>()(
         // Guardamos.
         set({ talleres: talleresFinales, coches });
         // Totales.
-        return { talleresNuevos, talleresUnidos, telefonosRellenados, cochesAnadidos, cochesOmitidos, ...(franquiciasActualizadas ? { franquiciasActualizadas } : null) };
+        return { talleresNuevos, talleresUnidos, telefonosRellenados, cochesAnadidos, cochesOmitidos, idsPorMatricula, ...(franquiciasActualizadas ? { franquiciasActualizadas } : null) };
       },
     }),
     {

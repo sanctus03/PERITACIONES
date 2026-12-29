@@ -32,6 +32,14 @@ export interface ResultadoImportar {
   agrupados?: number; // Encargos que se juntaron con otro del mismo coche y taller (listado de encargos).
   cerrados?: number; // Encargos ya cerrados (con fecha de cierre) que no se importan.
   caratulas?: number; // Carátulas de peritación leídas (PDF de la aseguradora con una ficha por siniestro).
+  paginasCaratula?: PaginasCaratula[]; // Solo en PDF de carátulas: qué páginas (desde 0) ocupa cada una.
+}
+
+// Las páginas del PDF de una carátula, con el coche (matrícula limpia) y el siniestro que son.
+export interface PaginasCaratula {
+  matricula: string;
+  siniestro: string; // Número de expediente (vacío si no lo trae).
+  paginas: number[];
 }
 
 // Máximo de columnas que miramos (la hoja real tiene 8; el resto es relleno).

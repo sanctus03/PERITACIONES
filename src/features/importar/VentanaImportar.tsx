@@ -11,12 +11,15 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 // Datos.
-import { useAlmacen } from '@/datos/almacen';
+import { useAlmacen, type ResultadoImportacion } from '@/datos/almacen';
 import { hoy } from '@/datos/calculos';
+import { puedeAdjuntar } from '@/datos/documentos';
 // Selector de archivos (web o nativo).
 import { elegirArchivoBinario } from '@/features/copia/archivos';
 // Lectura de archivos.
 import { leerArchivoImportado } from './leerArchivo';
+// Carátula de cada coche: recortar sus páginas y guardarla en el expediente.
+import { guardarCaratulas, planificarCaratulas } from './caratulasDocumento';
 import type { ResultadoImportar } from './leerTabla';
 // Componentes y tema.
 import { Boton, Ventana } from '@/compartido/componentes';
@@ -49,6 +52,10 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
   const [leyendo, setLeyendo] = useState(false);
   // ¿Se ha pulsado «Sustituir» una vez?
   const [confirmar, setConfirmar] = useState(false);
+  // Bytes del PDF leído (solo de carátulas): de él se recortan las páginas de cada coche.
+  const [pdf, setPdf] = useState<Uint8Array | null>(null);
+  // ¿Se están guardando las carátulas?
+  const [guardando, setGuardando] = useState(false);
 
   // Al abrir, limpiamos todo.
   useEffect(() => {
@@ -60,6 +67,7 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
     setEsError(false);
     setLeyendo(false);
     setConfirmar(false);
+    setPdf(null);
   }, [visible]);
 
   // Elige y lee el archivo.
@@ -77,8 +85,12 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
       setLeyendo(true);
       // Contenido del archivo.
       const resultado = await leerArchivoImportado(archivo.nombre, archivo.bytes, hoy());
-      // Solo talleres: los coches del archivo se ignoran.
-      if (soloTalleres) resultado.coches = [];
+      // Solo talleres: los coches del archivo (y sus carátulas) se ignoran.
+      if (soloTalleres) {
+        resultado.coches = [];
+        delete resultado.paginasCaratula;
+      }
+      setPdf(resultado.paginasCaratula ? archivo.bytes : null);
       // Sin nada, es un error.
       if (resultado.talleres.length === 0 && resultado.coches.length === 0) {
         setMensaje(soloTalleres ? 'No se encuentra la columna TALLER' : (resultado.avisos[0] ?? 'No se ha encontrado ningún taller ni coche en el archivo.'));
@@ -90,6 +102,21 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
     } finally {
       setLeyendo(false);
     }
+  };
+
+  // Tras importar un PDF de carátulas, guarda en cada coche las páginas suyas y lo cuenta al final del mensaje.
+  const adjuntarCaratulas = async (r: ResultadoImportacion) => {
+    if (!pdf || !leido?.paginasCaratula || !puedeAdjuntar()) return;
+    setPdf(null);
+    setGuardando(true);
+    const { guardadas, fallidas } = await guardarCaratulas(pdf, planificarCaratulas(leido.paginasCaratula, r.idsPorMatricula ?? {}));
+    setGuardando(false);
+    setMensaje(
+      (previo) =>
+        previo +
+        (guardadas ? ` Carátula guardada en ${guardadas} ${guardadas === 1 ? 'coche' : 'coches'}.` : '') +
+        (fallidas ? ` No se pudo guardar la carátula en ${fallidas} ${fallidas === 1 ? 'coche' : 'coches'}.` : ''),
+    );
   };
 
   // Añade a los datos actuales.
@@ -105,6 +132,7 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
         (r.cochesOmitidos > 0 ? ` ${r.cochesOmitidos} coches no se añadieron porque ya estaban en su taller.` : '') +
         (r.telefonosRellenados > 0 ? ` Se completó el teléfono de ${r.telefonosRellenados} ${r.telefonosRellenados === 1 ? 'taller' : 'talleres'}.` : ''),
     );
+    void adjuntarCaratulas(r);
   };
 
   // Sustituye todos los datos (dos pulsaciones).
@@ -113,10 +141,11 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
     // Primera pulsación: pedimos confirmar.
     if (!confirmar) return setConfirmar(true);
     // Segunda: sustituimos.
-    importar({ talleres: leido.talleres, coches: leido.coches }, 'sustituir');
+    const r = importar({ talleres: leido.talleres, coches: leido.coches }, 'sustituir');
     setLeido(null);
     setConfirmar(false);
     setMensaje('Datos sustituidos por los del archivo.');
+    void adjuntarCaratulas(r);
   };
 
   // Dibujo.
@@ -127,7 +156,7 @@ export function VentanaImportar({ visible, onCerrar, soloTalleres = false }: Pro
           ? 'Elige la lista de talleres (por ejemplo, la que exporta «Exportar talleres (CSV)»; también en Excel o LibreOffice). Se añade el nombre, el teléfono y la excedencia; los talleres que ya tienes se completan, sin borrar nada.'
           : 'Crea tus talleres y coches desde la hoja de cálculo: Excel (.xlsx y .xls antiguo), LibreOffice (.ods), CSV o un PDF de la hoja; también el listado de encargos de la aseguradora (.xls o PDF). El archivo se lee en este dispositivo y no se envía a ningún sitio.'}
       </Text>
-      <Boton texto={leyendo ? 'Leyendo…' : 'Elegir archivo'} onPress={leyendo ? () => {} : elegir} />
+      <Boton texto={leyendo ? 'Leyendo…' : guardando ? 'Guardando carátulas…' : 'Elegir archivo'} onPress={leyendo || guardando ? () => {} : elegir} />
       {mensaje ? <Text style={[estilos.texto, { color: esError ? colores.grave : colores.texto }]}>{mensaje}</Text> : null}
       {leido ? (
         <View style={estilos.botones}>

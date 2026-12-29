@@ -64,10 +64,19 @@ export function textoDeLinea(trozos: PaginaPdf[number]['trozos']): string {
   return texto.trim();
 }
 
+// Las líneas de todas las páginas como texto, cada una con el número de su página (empieza en 0).
+export function lineasConPagina(paginas: PaginaPdf[]): { texto: string; pagina: number }[] {
+  return paginas.flatMap((p, pagina) => p.map((l) => ({ texto: textoDeLinea(l.trozos), pagina }))).filter((l) => l.texto !== '');
+}
+
 // Las líneas de todas las páginas como texto.
 export function lineasDeTexto(paginas: PaginaPdf[]): string[] {
-  return paginas.flatMap((p) => p.map((l) => textoDeLinea(l.trozos))).filter((l) => l !== '');
+  return lineasConPagina(paginas).map((l) => l.texto);
 }
+
+// Como mucho, estas líneas por encima de «EXPEDIENTE:» en su página se consideran el encabezado
+// de esa carátula (y no un resto de la anterior).
+const MAX_LINEAS_ENCABEZADO = 3;
 
 // ¿Es un PDF de carátulas? (tiene «EXPEDIENTE: n» y «Vehículo a Peritar» o «Peritación»).
 export function esCaratula(lineas: string[]): boolean {
@@ -87,11 +96,12 @@ interface Ficha {
   modelo: string; // Marca y modelo.
   taxi: boolean; // «Uso:» de la póliza es taxi.
   lineas: string[]; // Las líneas de esta carátula (de ellas se lee la franquicia).
+  paginas: number[]; // Páginas del PDF que ocupa (desde 0). Vacío si no se saben.
 }
 
 // Ficha vacía.
 function fichaVacia(): Ficha {
-  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false, lineas: [] };
+  return { expediente: '', matriculaPeritar: '', matriculaPoliza: '', fechaPeritar: '', fechaRecepcion: '', taller: '', telefono: '', modelo: '', taxi: false, lineas: [], paginas: [] };
 }
 
 // Nombre de taller: sin paréntesis finales («(Calidad MMT)»), sin S.L./S.A. y en mayúsculas.
@@ -150,15 +160,31 @@ function anadirTelefonos(actual: string, nuevos: string[]): string {
   return lista.join(' / ');
 }
 
+// Páginas de cada ficha a partir de las páginas de sus líneas. Una página con trozos de dos fichas es de
+// las dos; salvo que la anterior solo tenga en ella un par de líneas (el encabezado de la siguiente).
+function repartirPaginas(fichas: Ficha[], porFicha: number[][]): void {
+  fichas.forEach((ficha, i) => {
+    const suyas = porFicha[i];
+    const paginas = new Set(suyas);
+    // Primera página de la ficha siguiente: ¿lo que esta tiene en ella es solo un encabezado?
+    const siguiente = porFicha[i + 1]?.[0];
+    if (siguiente !== undefined && paginas.size > 1 && suyas.filter((p) => p === siguiente).length <= MAX_LINEAS_ENCABEZADO) paginas.delete(siguiente);
+    ficha.paginas = [...paginas];
+  });
+}
+
 // Reparte las líneas en fichas (una por carátula) y lee cada etiqueta.
-export function leerFichas(lineas: string[]): Ficha[] {
+// «paginaDeLinea» (opcional): la página de cada línea, para saber qué páginas ocupa cada ficha.
+export function leerFichas(lineas: string[], paginaDeLinea?: number[]): Ficha[] {
   const fichas: Ficha[] = [];
   let actual: Ficha | null = null;
   // ¿Estamos en la sección «Vehículo Contrario»? (se ignora hasta la carátula siguiente).
   let contrario = false;
   // ¿Estamos en el bloque del taller? (desde «Taller:» hasta «Precio Hora» u otra sección).
   let enTaller = false;
-  for (const linea of lineas) {
+  // Páginas de las líneas de cada ficha (mismo orden que «fichas»).
+  const porFicha: number[][] = [];
+  for (const [indice, linea] of lineas.entries()) {
     // Una carátula nueva empieza en «EXPEDIENTE:» (o en un segundo «Vehículo a Peritar» sin expediente).
     const expediente = RE_EXPEDIENTE.exec(linea)?.[1];
     if (expediente || !actual || (RE_A_PERITAR.test(linea) && actual.matriculaPeritar)) {
@@ -173,6 +199,8 @@ export function leerFichas(lineas: string[]): Ficha[] {
       }
     }
     actual.lineas.push(linea);
+    const pagina = paginaDeLinea?.[indice];
+    if (pagina !== undefined) (porFicha[fichas.length - 1] ??= []).push(pagina);
     // Entramos en el vehículo contrario: nada de lo que siga es del coche a peritar.
     // Solo cuenta la cabecera real: línea que EMPIEZA por «Vehículo Contrario» (V y C mayúsculas).
     // Si no, el texto libre del siniestro («el vehículo contrario sale marcha atrás...», «POR PARTE
@@ -210,6 +238,7 @@ export function leerFichas(lineas: string[]): Ficha[] {
       if (m) actual.modelo = limpiarModelo(m);
     }
   }
+  if (paginaDeLinea) repartirPaginas(fichas, porFicha);
   return fichas;
 }
 
@@ -220,11 +249,12 @@ function modeloDe(f: Ficha): string {
 
 // Interpreta las líneas de texto de un PDF de carátulas y crea talleres y coches.
 // Un mismo coche en varias carátulas es un solo coche con todos sus siniestros y la fecha más antigua.
-export function interpretarCaratulas(lineas: string[], referencia: Date): ResultadoImportar {
+// «paginaDeLinea» (opcional, ver lineasConPagina): con ella se devuelve además qué páginas son de cada carátula.
+export function interpretarCaratulas(lineas: string[], referencia: Date, paginaDeLinea?: number[]): ResultadoImportar {
   const talleres: Taller[] = [];
   const coches: Coche[] = [];
   const avisos: string[] = [];
-  const fichas = leerFichas(lineas);
+  const fichas = leerFichas(lineas, paginaDeLinea);
   // Talleres por nombre y coches por matrícula.
   const porNombre = new Map<string, Taller>();
   const porMatricula = new Map<string, Coche>();
@@ -284,5 +314,15 @@ export function interpretarCaratulas(lineas: string[], referencia: Date): Result
   }
   // Con todas las carátulas leídas, cada coche se queda con su franquicia.
   for (const [coche, lectura] of lecturas) Object.assign(coche, aplicarLectura(coche, lectura).coche);
-  return { talleres, coches, avisos, caratulas: fichas.length };
+  // Páginas de cada carátula con matrícula. Una hoja que repite «EXPEDIENTE:» sin matrícula (continuación)
+  // se suma a la carátula de ese mismo expediente.
+  const paginasCaratula = fichas
+    .map((f) => ({ matricula: limpiarMatricula(f.matriculaPeritar || f.matriculaPoliza), siniestro: f.expediente, paginas: f.paginas }))
+    .filter((f) => f.matricula && f.paginas.length);
+  for (const f of fichas) {
+    if (f.matriculaPeritar || f.matriculaPoliza || !f.expediente) continue;
+    const suya = paginasCaratula.find((p) => p.siniestro === f.expediente);
+    if (suya) suya.paginas = [...new Set([...suya.paginas, ...f.paginas])].sort((a, b) => a - b);
+  }
+  return { talleres, coches, avisos, caratulas: fichas.length, ...(paginasCaratula.length ? { paginasCaratula } : null) };
 }

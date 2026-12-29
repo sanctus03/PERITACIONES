@@ -22,7 +22,7 @@
 // =============================================================================
 
 // Carátulas de peritación.
-import { esCaratula, interpretarCaratulas, lineasDeTexto } from './interpretarCaratula';
+import { esCaratula, interpretarCaratulas, lineasConPagina } from './interpretarCaratula';
 // Interpretación de la tabla.
 import { elegirHojaYInterpretar, type Hoja, type ResultadoImportar } from './leerTabla';
 // Normalizar texto.
@@ -385,8 +385,9 @@ export function reconstruirListado(paginas: PaginaPdf[]): Hoja | null {
 // Interpreta las páginas de un PDF: cada sección se reconstruye como tabla y se elige la que más coches da.
 export function interpretarPaginasPdf(paginas: PaginaPdf[], referencia: Date): ResultadoImportar {
   // ¿Son carátulas de peritación (fichas de siniestro)? Se prueban antes que las tablas.
-  const lineasCaratula = lineasDeTexto(paginas);
-  if (esCaratula(lineasCaratula)) return interpretarCaratulas(lineasCaratula, referencia);
+  const conPagina = lineasConPagina(paginas);
+  const lineasCaratula = conPagina.map((l) => l.texto);
+  if (esCaratula(lineasCaratula)) return interpretarCaratulas(lineasCaratula, referencia, conPagina.map((l) => l.pagina));
   // ¿Es un listado de encargos de la aseguradora?
   const listado = reconstruirListado(paginas);
   if (listado) return elegirHojaYInterpretar([listado], referencia);

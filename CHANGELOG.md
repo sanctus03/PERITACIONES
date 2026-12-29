@@ -6,6 +6,19 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.8.0 · Carátula en el expediente del coche
+
+*29 de diciembre de 2026*
+
+- En «Nuevo coche» hay un botón **«Subir carátula»** (PDF o foto): se queda guardada en el expediente del coche al pulsar «Guardar». Si es el PDF de la aseguradora, rellena los campos que tengas vacíos (matrícula, modelo, siniestro, fecha de entrada y taller) y la franquicia.
+- En los coches que ya tienes, el botón **«Carátula»** está en «Documentos», y en la lista el clip lleva una **«C»**.
+- Al **importar un PDF de carátulas** en «Datos», cada coche creado o actualizado se queda con las páginas de su carátula (no con el PDF entero). Si importas otra vez el mismo siniestro, se sustituye y no se duplica.
+- Si el taller de la carátula aún no está en tus talleres, queda preparado como taller nuevo (con su teléfono) y se crea al guardar.
+- Si el PDF no se puede recortar (por ejemplo, si está protegido), se guarda entero en el coche.
+- Como el resto de documentos, el archivo se guarda en este equipo: la sincronización por internet lleva la ficha del coche, no el archivo.
+
+---
+
 ## 2.7.0 · Devolver y visita infructuosa
 
 *29 de diciembre de 2026*
