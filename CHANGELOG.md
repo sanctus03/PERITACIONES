@@ -6,6 +6,17 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.11.0 · Nuevo coche más compacto y peritaje
+
+*30 de diciembre de 2026*
+
+- La ventana de coche ocupa mucho menos: fecha de entrada y fecha de cita en la misma fila, los campos cortos de dos en dos y sin huecos de más.
+- Nuevo apartado **Peritaje** (plegado) para apuntar las piezas dañadas: nombre, zona, horas de reparación y pintura leve, media o fuerte, con el total de horas.
+- Las carátulas añaden solas sus piezas (los «Daños declarados»): al subirla en un coche nuevo, al adjuntarla a un coche y al importar. Solo añaden si el coche aún no tiene peritaje; nunca borran ni cambian lo que hayas puesto.
+- El peritaje viaja en las copias de seguridad y en la sincronización (no va en el CSV).
+
+---
+
 ## 2.10.0 · Documentos en todos los equipos
 
 *29 de diciembre de 2026*

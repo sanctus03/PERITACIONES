@@ -10,7 +10,7 @@
 import { useAlmacen } from '@/datos/almacen';
 import { emparejarTaller, fechaCorta, normalizar, textoSiniestros } from '@/datos/calculos';
 import { almacenBlobs, crearIdDocumento, pedirAlmacenamientoPersistente } from '@/datos/documentos';
-import type { Documento, Taller } from '@/datos/tipos';
+import type { Documento, PiezaPeritaje, Taller } from '@/datos/tipos';
 import type { PaginasCaratula, ResultadoImportar } from './leerTabla';
 import { recortarPdf } from './recortarPdf';
 
@@ -103,6 +103,7 @@ export interface CamposCaratula {
   fecha: string; // Fecha de entrada tal como está escrita.
   tallerId: string;
   buscaTaller: string; // Lo escrito en el buscador de talleres.
+  peritaje?: PiezaPeritaje[]; // Piezas del peritaje (la carátula solo las pone si no hay ninguna).
   telefonoTaller?: string; // Teléfono del taller nuevo (solo como cambio, si la carátula trae un taller que no existe).
 }
 
@@ -123,7 +124,7 @@ export function rellenarDesdeCaratula(
   }
   const cambios: Partial<CamposCaratula> = {};
   const puestos: string[] = [];
-  const poner = (campo: keyof CamposCaratula, valor: string, nombre: string) => {
+  const poner = (campo: Exclude<keyof CamposCaratula, 'peritaje'>, valor: string, nombre: string) => {
     cambios[campo] = valor;
     puestos.push(nombre);
   };
@@ -145,5 +146,12 @@ export function rellenarDesdeCaratula(
       aviso = ` El taller «${nombre}» no está en tus talleres: se creará al guardar.`;
     }
   }
-  return { cambios, texto: (puestos.length ? `Rellenado con la carátula: ${puestos.join(', ')}.` : 'No había campos vacíos que rellenar.') + aviso };
+  // Las piezas dañadas, al peritaje (si aún no tiene ninguna).
+  let piezas = '';
+  if (!campos.peritaje?.length && coche.peritaje?.length) {
+    cambios.peritaje = coche.peritaje;
+    piezas = `${coche.peritaje.length} ${coche.peritaje.length === 1 ? 'pieza' : 'piezas'} al peritaje`;
+  }
+  const lista = [puestos.join(', '), piezas].filter(Boolean).join(' y ');
+  return { cambios, texto: (lista ? `Rellenado con la carátula: ${lista}.` : 'No había campos vacíos que rellenar.') + aviso };
 }

@@ -28,9 +28,9 @@ import {
   TEXTO_TIPO_DOCUMENTO,
 } from '@/datos/documentos';
 import type { Documento, TipoDocumento } from '@/datos/tipos';
-// Franquicia leída de los PDF que se adjuntan.
+// Franquicia (y piezas) leídas de los PDF que se adjuntan.
 import { textoFranquicia } from '@/datos/franquicia';
-import { franquiciaDeLineas } from '@/features/importar/franquiciaPdf';
+import { franquiciaDeLineas, piezasDeLineas } from '@/features/importar/franquiciaPdf';
 import { lineasDeTexto } from '@/features/importar/interpretarCaratula';
 import { leerPdfBytes } from '@/features/importar/leerPdf';
 // Componentes y tema.
@@ -60,9 +60,10 @@ export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
   // Mensaje (error o aviso) y último documento quitado (para «Deshacer»).
   const [mensaje, setMensaje] = useState('');
   const [quitado, setQuitado] = useState<Documento | null>(null);
-  // Aviso de lo leído del PDF (franquicia).
+  // Aviso de lo leído del PDF (franquicia y piezas).
   const [leido, setLeido] = useState('');
   const aplicarFranquicia = useAlmacen((s) => s.aplicarFranquicia);
+  const anadirPiezasPeritaje = useAlmacen((s) => s.anadirPiezasPeritaje);
 
   // El «Deshacer» desaparece solo a los 8 segundos.
   useEffect(() => {
@@ -78,7 +79,7 @@ export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
   const varios = siniestros.length >= 2;
   const elegido = siniestros.includes(siniestro) ? siniestro : siniestros[0] ?? '';
 
-  // Mira si un PDF recién adjuntado habla de la franquicia. Si no se puede leer (escaneado, con clave...), no pasa nada.
+  // Mira si un PDF recién adjuntado habla de la franquicia o trae piezas dañadas. Si no se puede leer (escaneado, con clave...), no pasa nada.
   const leerFranquiciaDe = async (archivo: File, id: string) => {
     if (archivo.type !== 'application/pdf' && !/\.pdf$/i.test(archivo.name)) return;
     try {
@@ -87,9 +88,17 @@ export function SeccionDocumentos({ cocheId, soloLectura = false }: Props) {
       if (!actual) return;
       const lectura = franquiciaDeLineas(lineas, actual);
       if (!lectura) return setLeido(`«${archivo.name}» es de otro coche (matrícula o siniestro distintos): la franquicia no se ha tocado.`);
-      if (!aplicarFranquicia(id, lectura)) return;
-      const nuevo = useAlmacen.getState().coches.find((c) => c.id === id);
-      if (nuevo) setLeido(`Franquicia leída del PDF: ${textoFranquicia(nuevo)}.`);
+      const avisos: string[] = [];
+      if (aplicarFranquicia(id, lectura)) {
+        const nuevo = useAlmacen.getState().coches.find((c) => c.id === id);
+        if (nuevo) avisos.push(`Franquicia leída del PDF: ${textoFranquicia(nuevo)}.`);
+      }
+      // Piezas de la carátula: solo si el coche aún no tiene peritaje.
+      if (!actual.peritaje?.length) {
+        const anadidas = anadirPiezasPeritaje(id, piezasDeLineas(lineas, actual));
+        if (anadidas) avisos.push(`${anadidas} ${anadidas === 1 ? 'pieza añadida' : 'piezas añadidas'} al peritaje.`);
+      }
+      if (avisos.length) setLeido(avisos.join(' '));
     } catch {
       // El documento queda adjuntado igualmente.
     }

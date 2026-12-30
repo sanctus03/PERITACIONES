@@ -41,6 +41,18 @@ export function textoMotivoCierre(motivo?: MotivoCierre): string {
   return motivo === 'devuelto' ? 'Devuelto' : motivo === 'infructuosa' ? 'Visita infructuosa' : '';
 }
 
+// Una pieza dañada del peritaje (para la valoración de daños; ver peritaje.ts).
+// Sin precios ni horas de pintura.
+export const PINTURAS = ['leve', 'media', 'fuerte'] as const;
+export type PinturaPieza = (typeof PINTURAS)[number];
+export interface PiezaPeritaje {
+  id: string; // Identificador único.
+  pieza: string; // Nombre de la pieza, en mayúsculas (por ejemplo "PARABRISAS").
+  zona?: string; // Zona del coche (por ejemplo "Lateral Izquierdo").
+  horas?: number; // Horas de reparación (admite decimales).
+  pintura?: PinturaPieza; // Pintura: leve, media o fuerte.
+}
+
 // Un coche pendiente de cerrar.
 export interface Coche {
   id: string; // Identificador único.
@@ -62,6 +74,7 @@ export interface Coche {
   franquiciaAceptada?: boolean; // true = franquicia aceptada (marcada a mano o leída de la carátula).
   franquiciaNoAplica?: boolean; // true = la carátula dice que no se aplica la franquicia (no hay que cobrarla).
   franquiciaCoberturaLunas?: true; // true = aceptada porque es un siniestro de lunas cubierto (va siempre con «aceptada»).
+  peritaje?: PiezaPeritaje[]; // Piezas dañadas para la valoración. Ausente = ninguna.
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 
