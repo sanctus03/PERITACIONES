@@ -12,6 +12,8 @@
 // Regla de oro: un PDF puede MARCAR cosas, nunca desmarcarlas.
 // =============================================================================
 
+// Los daños declarados de la carátula (los mismos de donde salen las piezas del peritaje).
+import { danosDeclarados } from './peritaje';
 import type { Coche } from './tipos';
 
 // Lo que se entiende de un texto.
@@ -82,20 +84,6 @@ const RE_ZONA_LUNAS = /\(\s*LUNAS?\s*\)\s*$/;
 const RE_TECHO = /\bTECHO\b/;
 // Palabras de robo («ROBO», «HURTO», «SUSTRACCIÓN» y sus verbos: «le han robado»...).
 const RE_ROBO = /\b(?:ROB(?:O|OS|AD\w*|AR\w*)|HURT(?:O|OS|AD\w*|AR\w*)|SUSTRACCION(?:ES)?|SUSTRAID\w*|SUSTRAJ\w*)\b/;
-
-// Los daños declarados: desde «Daños declarados:» hasta «Vehículo:» (recibe las líneas ya en «plano»).
-function danosDeclarados(lineas: string[]): string[] {
-  const inicio = lineas.findIndex((l) => /DANOS\s+DECLARADOS\s*:/.test(l));
-  if (inicio < 0) return [];
-  const danos: string[] = [];
-  for (let i = inicio; i < lineas.length; i++) {
-    const linea = i === inicio ? lineas[i].replace(/^.*DANOS\s+DECLARADOS\s*:/, '') : lineas[i];
-    if (i > inicio && /^\s*VEHICULO\s*:/.test(linea)) break;
-    // Puede haber dos daños en la misma línea, en columnas.
-    danos.push(...linea.split(/(?<=\))\s{3,}/).map((d) => d.trim()).filter(Boolean));
-  }
-  return danos;
-}
 
 // Las líneas de un apartado: desde cada línea que case con «inicio» hasta la que case con «fin».
 function apartado(lineas: string[], inicio: RegExp, fin: RegExp): string[] {

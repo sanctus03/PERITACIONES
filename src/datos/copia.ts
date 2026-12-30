@@ -14,6 +14,7 @@ import { calcularTotales, compararPorEntrada, compararTexto, conFechaCierre, ext
 import { idsDocumentos, textoTiposDocumentos, TIPOS_DOCUMENTO } from './documentos';
 import { MOTIVOS_CIERRE, textoMotivoCierre, type Coche, type Datos, type Documento, type Taller } from './tipos';
 import { textoFranquicia } from './franquicia';
+import { limpiarPeritaje } from './peritaje';
 
 // Marca que identifica las copias de esta app.
 export const MARCA_COPIA = 'coches-para-cerrar';
@@ -96,6 +97,8 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
     const documentos = listaDocumentos(c.documentos, idsDocumento);
     // Motivo del cierre: solo uno de los dos que existen (las copias antiguas no lo traen).
     const motivoCierre = MOTIVOS_CIERRE.find((m) => m === c.motivoCierre);
+    // Piezas del peritaje: solo las bien formadas (las copias antiguas no las traen).
+    const peritaje = limpiarPeritaje(c.peritaje);
     // Lo guardamos.
     idsCoche.add(id);
     coches.push({
@@ -122,6 +125,7 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
       // Motivo del cierre (solo en «Cerrados»).
       ...(cerrados && motivoCierre ? { motivoCierre } : null),
       ...(documentos.length ? { documentos } : null),
+      ...(peritaje.length ? { peritaje } : null),
       // Cerrados recuperados: nombre del taller que ya no existe.
       ...(cerrados && texto(c.nombreTaller, 200) ? { nombreTaller: texto(c.nombreTaller, 200) } : null),
     });

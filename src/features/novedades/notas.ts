@@ -16,6 +16,16 @@ export interface Nota {
 
 export const NOTAS: Nota[] = [
   {
+    version: '2.11.0',
+    fecha: '30 de diciembre de 2026',
+    titulo: 'Nuevo coche más compacto y peritaje',
+    puntos: [
+      'La ventana de coche ocupa mucho menos, con la fecha de entrada y la de cita en la misma fila.',
+      'En «Peritaje» apuntas las piezas dañadas, con su zona, las horas y la pintura leve, media o fuerte.',
+      'La carátula añade sola sus piezas si el coche aún no tiene ninguna; nunca borra lo que hayas puesto.',
+    ],
+  },
+  {
     version: '2.10.0',
     fecha: '29 de diciembre de 2026',
     titulo: 'Documentos en todos tus equipos',

@@ -31,6 +31,8 @@ import type { Coche, Datos, Documento, MotivoCierre, Taller } from './tipos';
 import { almacenBlobs, idsDocumentos } from './documentos';
 // Franquicia.
 import { aplicarLectura, type CamposFranquicia, type LecturaFranquicia } from './franquicia';
+// Piezas del peritaje.
+import { anadirPiezas, limpiarPeritaje, type PiezaLeida } from './peritaje';
 // Recuperar cerrados de una copia antigua.
 import { planificarRecuperacion } from './recuperar';
 
@@ -71,6 +73,8 @@ interface Almacen extends Omit<Datos, 'cerrados'> {
   ponerFranquicia: (id: string, campos: CamposFranquicia) => void;
   // Aplica lo leído de un PDF (nunca desmarca). Devuelve true si ha cambiado algo.
   aplicarFranquicia: (id: string, lectura: LecturaFranquicia) => boolean;
+  // Añade al peritaje de un coche las piezas que aún no estén (no toca las que hay). Devuelve cuántas ha añadido.
+  anadirPiezasPeritaje: (id: string, piezas: PiezaLeida[]) => number;
   // Cambia la fecha de cierre (AAAA-MM-DD) de un coche de «Cerrados». Devuelve la anterior para poder deshacer (undefined si no existe o la fecha no es válida).
   cambiarFechaCierre: (id: string, fecha: string) => string | undefined;
   // Cambia solo las observaciones de un coche (sin abrir el formulario). Devuelve las anteriores para poder deshacer (undefined si no existe).
@@ -175,6 +179,12 @@ function conFranquicia(coche: Coche, campos: CamposFranquicia): Coche {
   return { ...resto, ...limpiarFranquicia(campos) };
 }
 
+// La lista de piezas limpia, o nada (sin guardar «peritaje: []»).
+function conPeritaje(piezas: unknown): Pick<Coche, 'peritaje'> {
+  const peritaje = limpiarPeritaje(piezas);
+  return peritaje.length ? { peritaje } : {};
+}
+
 // Limpia los datos de un coche.
 function limpiarCoche(datos: DatosCoche): DatosCoche {
   // Mayúsculas como en la hoja; las observaciones se dejan como se escriban.
@@ -190,6 +200,7 @@ function limpiarCoche(datos: DatosCoche): DatosCoche {
     estado: datos.estado.trim().toUpperCase(),
     observaciones: datos.observaciones.trim(),
     ...limpiarFranquicia(datos),
+    ...conPeritaje(datos.peritaje),
   };
 }
 
@@ -318,7 +329,9 @@ export const useAlmacen = create<Almacen>()(
         const documentos = anterior?.documentos?.length ? anterior.documentos : undefined;
         // Franquicia: si quien guarda no dice nada de ella, se conserva la que tenía.
         const anteriorFranquicia = anterior && !('franquicia' in datos) && !('franquiciaAceptada' in datos) ? limpiarFranquicia(anterior) : null;
-        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...anteriorFranquicia, ...(marca ? { pendienteTaller: true } : null), ...(documentos ? { documentos } : null) };
+        // Peritaje: igual; si quien guarda pasa la lista (aunque vacía), manda la suya.
+        const anteriorPeritaje = anterior && !('peritaje' in datos) ? conPeritaje(anterior.peritaje) : null;
+        const coche: Coche = { id: idFinal, creado: anterior?.creado ?? new Date().toISOString(), ...limpio, ...anteriorFranquicia, ...anteriorPeritaje, ...(marca ? { pendienteTaller: true } : null), ...(documentos ? { documentos } : null) };
         // Sustituimos o añadimos.
         set((estado) => ({ coches: anterior ? estado.coches.map((c) => (c.id === idFinal ? coche : c)) : [...estado.coches, coche] }));
         // Devolvemos el id.
@@ -362,6 +375,16 @@ export const useAlmacen = create<Almacen>()(
         set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, observaciones: texto.trim() } : c)) }));
         // Devolvemos las anteriores para poder deshacer.
         return coche.observaciones;
+      },
+
+      anadirPiezasPeritaje: (id, piezas) => {
+        const coche = get().coches.find((c) => c.id === id);
+        if (!coche) return 0;
+        const antes = coche.peritaje ?? [];
+        const peritaje = anadirPiezas(antes, piezas);
+        if (peritaje === antes) return 0;
+        set((estado) => ({ coches: estado.coches.map((c) => (c.id === id ? { ...c, peritaje } : c)) }));
+        return peritaje.length - antes.length;
       },
 
       cambiarFechaCierre: (id, fecha) => {
@@ -585,6 +608,8 @@ export const useAlmacen = create<Almacen>()(
             if (!actual.modelo && limpio.modelo) completado.modelo = limpio.modelo;
             if (!actual.fechaCita && limpio.fechaCita) completado.fechaCita = limpio.fechaCita;
             if (!actual.taxiDiaLibre && limpio.taxiDiaLibre) completado.taxiDiaLibre = limpio.taxiDiaLibre;
+            // Piezas de la carátula: solo si el coche no tiene peritaje (nunca se cambian las que haya).
+            if (!actual.peritaje?.length && limpio.peritaje) completado.peritaje = limpio.peritaje;
             // Los siniestros se suman a los que ya tenía (sin repetir).
             completado.siniestros = unirSiniestros(actual.siniestros ?? [], limpio.siniestros);
             // Franquicia del archivo (carátula): se aplica sin desmarcar nada.

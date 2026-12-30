@@ -64,22 +64,23 @@ interface PropsCampo extends TextInputProps {
   etiqueta: string; // Texto encima del campo.
   ayuda?: string; // Texto pequeño debajo (por ejemplo, la fecha entendida).
   colorAyuda?: string; // Color de la ayuda (naranja si es un aviso).
+  compacto?: boolean; // Más bajo y sin estirarse (para formularios densos; el ancho lo pone quien lo contiene).
 }
 
 // Caja de texto con etiqueta. forwardRef permite poner el foco desde fuera.
-export const Campo = forwardRef<ComponentRef<typeof TextInput>, PropsCampo>(function Campo({ etiqueta, ayuda, colorAyuda, style, multiline, ...resto }, ref) {
+export const Campo = forwardRef<ComponentRef<typeof TextInput>, PropsCampo>(function Campo({ etiqueta, ayuda, colorAyuda, compacto, style, multiline, ...resto }, ref) {
   // Colores.
   const { colores } = useTema();
   // Dibujo.
   return (
-    <View style={estilos.campo}>
+    <View style={[estilos.campo, compacto && estilos.campoCompacto]}>
       <Text style={[estilos.etiqueta, { color: colores.textoSecundario }]}>{etiqueta}</Text>
       <TextInput
         ref={ref}
         accessibilityLabel={etiqueta}
         placeholderTextColor={colores.textoSecundario}
         multiline={multiline}
-        style={[estilos.entrada, multiline && estilos.entradaLarga, { backgroundColor: colores.relleno, color: colores.texto }, style]}
+        style={[estilos.entrada, compacto && estilos.entradaCompacta, multiline && (compacto ? estilos.entradaLargaCompacta : estilos.entradaLarga), { backgroundColor: colores.relleno, color: colores.texto }, style]}
         {...resto}
       />
       {ayuda ? <Text style={[estilos.ayuda, { color: colorAyuda ?? colores.textoSecundario }]}>{ayuda}</Text> : null}
@@ -94,19 +95,23 @@ interface PropsChip {
   texto: string; // Texto.
   activo?: boolean; // ¿Está marcado?
   onPress: () => void; // Qué hace al pulsarlo.
+  etiqueta?: string; // Texto para lectores de pantalla (si el visible no basta).
+  compacto?: boolean; // Más estrecho (letras sueltas, filas densas).
 }
 
 // Opción pequeña marcable.
-export function Chip({ texto, activo, onPress }: PropsChip) {
+export function Chip({ texto, activo, onPress, etiqueta, compacto }: PropsChip) {
   // Colores.
   const { colores } = useTema();
   // Dibujo.
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={etiqueta}
       accessibilityState={{ selected: !!activo }}
       onPress={onPress}
-      style={[estilos.chip, { backgroundColor: activo ? colores.primario : colores.relleno }]}
+      hitSlop={compacto ? 4 : 0}
+      style={[estilos.chip, compacto && estilos.chipCompacto, { backgroundColor: activo ? colores.primario : colores.relleno }]}
     >
       <Text style={[estilos.textoChip, { color: activo ? colores.sobrePrimario : colores.texto }]}>{texto}</Text>
     </Pressable>
@@ -156,11 +161,16 @@ const estilos = StyleSheet.create({
   textoBoton: { fontSize: 16, fontWeight: '600' },
   textoBotonPequeno: { fontSize: 14 },
   campo: { gap: ESPACIO.xs, flexGrow: 1, flexBasis: 200 },
+  // Compacto: en una columna, flexBasis 200 sería 200 px de ALTO.
+  campoCompacto: { flexGrow: 0, flexBasis: 'auto' },
   etiqueta: { fontSize: 13, fontWeight: '500' },
   entrada: { minHeight: 44, borderRadius: RADIO.s, paddingHorizontal: ESPACIO.m, fontSize: 16 },
   entradaLarga: { minHeight: 80, paddingVertical: ESPACIO.s, textAlignVertical: 'top' },
+  entradaCompacta: { minHeight: 38 },
+  entradaLargaCompacta: { minHeight: 56, paddingVertical: ESPACIO.s, textAlignVertical: 'top' },
   ayuda: { fontSize: 13 },
   chip: { minHeight: 36, paddingHorizontal: ESPACIO.m, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  chipCompacto: { minHeight: 32, minWidth: 30, paddingHorizontal: ESPACIO.s },
   textoChip: { fontSize: 14, fontWeight: '500' },
   velo: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: ESPACIO.m },
   ventana: { width: '100%', maxWidth: 560, maxHeight: '94%', borderRadius: RADIO.l, overflow: 'hidden' },

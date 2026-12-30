@@ -10,7 +10,9 @@
 //     botones Hoy / Ayer; debajo se ve la fecha entendida.
 //   - Avisa si la matrícula ya está apuntada en otro coche.
 //   - En un coche nuevo, «Subir carátula» deja el archivo preparado para su
-//     expediente y, si es un PDF legible, rellena los campos vacíos.
+//     expediente y, si es un PDF legible, rellena los campos vacíos (y el peritaje).
+//   - «Peritaje» (plegado): las piezas dañadas para la valoración.
+//   - Compacto: los campos cortos van de dos en dos (en pantallas estrechas, uno debajo de otro).
 //   - "Cerrar coche" lo quita de la lista (dos pulsaciones y se puede deshacer).
 //     "Devolver" y "Visita infructuosa" hacen lo mismo, pero en «Cerrados»
 //     queda apuntado ese motivo.
@@ -28,11 +30,13 @@ import { leerImporte } from '@/datos/franquicia';
 // Carátula que se sube al crear el coche (archivo y lectura del PDF).
 import { almacenBlobs, crearIdDocumento, elegirArchivos, pedirAlmacenamientoPersistente, puedeAdjuntar, TAMANO_MAXIMO_DOCUMENTO, textoTamano } from '@/datos/documentos';
 import { rellenarDesdeCaratula, type CamposCaratula } from '@/features/importar/caratulasDocumento';
-import { franquiciaDeLineas } from '@/features/importar/franquiciaPdf';
+import { franquiciaDeLineas, piezasDeLineas } from '@/features/importar/franquiciaPdf';
 import { esCaratula, interpretarCaratulas, lineasDeTexto } from '@/features/importar/interpretarCaratula';
 import { leerPdfBytes } from '@/features/importar/leerPdf';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
+import { filaNueva, filasConPiezas, filasDePiezas, piezasDeFilas, SeccionPeritaje, type FilaPieza } from './SeccionPeritaje';
+import { leerHoras } from '@/datos/peritaje';
 import { SeccionDocumentos } from '@/features/documentos/SeccionDocumentos';
 import { ESPACIO, RADIO, useTema, VERDE_FQ } from '@/compartido/tema';
 
@@ -78,6 +82,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const cerrados = useAlmacen((s) => s.cerrados);
   const anadirDocumento = useAlmacen((s) => s.anadirDocumento);
   const aplicarFranquicia = useAlmacen((s) => s.aplicarFranquicia);
+  const anadirPiezasPeritaje = useAlmacen((s) => s.anadirPiezasPeritaje);
 
   // Campos.
   const [tallerId, setTallerId] = useState('');
@@ -97,6 +102,14 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const [aceptada, setAceptada] = useState(false);
   const [noAplica, setNoAplica] = useState(false);
   const [lunas, setLunas] = useState(false); // Aceptada por cobertura de lunas (solo la pone una carátula).
+  // Peritaje: filas en edición, lo escrito en «Añadir pieza» y si el apartado está desplegado.
+  const [filas, setFilas] = useState<FilaPieza[]>([]);
+  const [piezaNueva, setPiezaNueva] = useState('');
+  const [verPeritaje, setVerPeritaje] = useState(false);
+  // El peritaje guardado la última vez que se miró (para saber si ha cambiado mientras se edita).
+  const peritajeVisto = useRef('[]');
+  // ¿Ya se ha leído la carátula elegida? (si se guarda antes, las piezas se añaden al guardar).
+  const caratulaLeida = useRef(false);
   // Error y confirmación de cerrar: qué botón espera la segunda pulsación (null = ninguno).
   const [error, setError] = useState('');
   const [confirmar, setConfirmar] = useState<'normal' | MotivoCierre | null>(null);
@@ -110,7 +123,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   // Lo escrito ahora mismo, para mirarlo cuando termine de leerse el PDF.
   const campos = useRef<CamposCaratula>({ matricula: '', modelo: '', siniestros: '', fecha: '', tallerId: '', buscaTaller: '' });
   useEffect(() => {
-    campos.current = { matricula, modelo, siniestros, fecha, tallerId, buscaTaller };
+    campos.current = { matricula, modelo, siniestros, fecha, tallerId, buscaTaller, peritaje: piezasDeFilas(filas) };
   });
 
   // Al abrir, rellenamos los campos.
@@ -137,6 +150,11 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setConfirmar(null);
     setCaratula(null);
     setRellenado('');
+    setFilas(filasDePiezas(coche?.peritaje ?? []));
+    setPiezaNueva('');
+    setVerPeritaje(false);
+    peritajeVisto.current = JSON.stringify(coche?.peritaje ?? []);
+    caratulaLeida.current = false;
     turno.current++;
     guardando.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir.
@@ -156,6 +174,18 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setNoAplica(fqNoAplica);
     setLunas(fqLunas);
   }, [visible, id, fqValor, fqAceptada, fqNoAplica, fqLunas]);
+
+  // El peritaje también puede cambiar mientras tanto (carátula adjuntada desde aquí o sincronización).
+  // Si no se había tocado, se copia lo guardado; si se estaba editando, solo se suman las piezas nuevas.
+  const peritajeGuardado = JSON.stringify(actual?.peritaje ?? []);
+  useEffect(() => {
+    const anterior = peritajeVisto.current;
+    if (!visible || anterior === peritajeGuardado) return;
+    peritajeVisto.current = peritajeGuardado;
+    const antes = JSON.stringify(filasDePiezas(JSON.parse(anterior)));
+    const guardadas = JSON.parse(peritajeGuardado);
+    setFilas((mias) => (JSON.stringify(mias) === antes ? filasDePiezas(guardadas) : filasConPiezas(mias, guardadas)));
+  }, [visible, peritajeGuardado]);
 
   // Taller elegido.
   const taller = talleres.find((t) => t.id === tallerId);
@@ -208,9 +238,11 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     const lineas = lineasDelPdf(archivo);
     setCaratula({ archivo, lineas });
     setRellenado('');
+    caratulaLeida.current = false;
     const leidas = await lineas;
     if (miTurno !== turno.current || !leidas || !esCaratula(leidas)) return;
     // La fecha de hoy que se pone sola al abrir cuenta como vacía.
+    caratulaLeida.current = true;
     const { cambios, texto } = rellenarDesdeCaratula(campos.current, interpretarCaratulas(leidas, hoy()), talleres, diaRelativo(0));
     if (cambios.matricula !== undefined) setMatricula(cambios.matricula);
     if (cambios.modelo !== undefined) setModelo(cambios.modelo);
@@ -223,6 +255,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       setNuevoTaller(true);
     }
     if (cambios.telefonoTaller !== undefined) setTelefonoNuevo(cambios.telefonoTaller);
+    if (cambios.peritaje) setFilas(filasDePiezas(cambios.peritaje));
     setRellenado(texto);
   };
 
@@ -242,6 +275,14 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     const fqTexto = franquicia.trim();
     const fq = !fqTexto ? undefined : /^sin/i.test(fqTexto) ? ('sin' as const) : leerImporte(fqTexto);
     if (fq === null) return setError('Revisa la franquicia: un importe (300), «sin» o nada.');
+    // Peritaje: las horas deben entenderse. Lo que quede escrito en «Añadir pieza» también cuenta.
+    const mala = filas.find((f) => leerHoras(f.horas) === null);
+    if (mala) {
+      setVerPeritaje(true);
+      return setError(`Revisa las horas de «${mala.pieza || 'una pieza'}»: un número como 2 o 1,5.`);
+    }
+    const peritaje = piezasDeFilas(piezaNueva.trim() ? [...filas, filaNueva(piezaNueva)] : filas);
+    const leidaAlPulsar = caratulaLeida.current;
     // El archivo de la carátula se guarda antes que el coche: si no cabe, no se crea un coche a medias.
     const almacen = caratula ? almacenBlobs() : null;
     const idDocumento = crearIdDocumento();
@@ -273,7 +314,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       }
       // Guardamos el coche.
       const idCoche = guardarCoche(
-        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica, franquiciaCoberturaLunas: aceptada && lunas ? true : undefined },
+        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica, franquiciaCoberturaLunas: aceptada && lunas ? true : undefined, peritaje },
         id ?? undefined,
       );
       // La carátula, a su expediente, y la franquicia que diga.
@@ -286,6 +327,8 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
         const nuevo = useAlmacen.getState().coches.find((c) => c.id === idCoche);
         const lectura = lineas && nuevo ? franquiciaDeLineas(lineas, nuevo) : null;
         if (lectura) aplicarFranquicia(idCoche, lectura);
+        // Se ha guardado antes de terminar de leer el PDF: las piezas se añaden ahora.
+        if (!leidaAlPulsar && !peritaje.length && lineas && nuevo) anadirPiezasPeritaje(idCoche, piezasDeLineas(lineas, nuevo));
         setCaratula(null);
       }
       // Si se creó el taller pero falló algo después, al menos queda elegido.
@@ -363,14 +406,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       ) : null}
 
       {/* ---------- Nº de siniestro (varios: separados por comas, espacios, "/" o líneas) ---------- */}
-      <Campo
-        etiqueta="Nº siniestro"
-        value={siniestros}
-        onChangeText={setSiniestros}
-        autoCorrect={false}
-        placeholder="26030316, 26032758"
-        ayuda="Si el coche tiene varios, sepáralos con comas, espacios o «/»."
-      />
+      <Campo compacto etiqueta="Nº siniestro" value={siniestros} onChangeText={setSiniestros} autoCorrect={false} placeholder="26030316, 26032758 (varios, con comas)" />
 
       {/* ---------- Taller ---------- */}
       {taller ? (
@@ -387,6 +423,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       ) : (
         <View style={estilos.bloque}>
           <Campo
+            compacto
             etiqueta={nuevoTaller ? 'Nombre del taller nuevo' : 'Taller (escribe para buscar)'}
             value={buscaTaller}
             onChangeText={(texto) => {
@@ -401,7 +438,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
             }}
           />
           {nuevoTaller ? (
-            <Campo etiqueta="Teléfono del taller nuevo" value={telefonoNuevo} onChangeText={setTelefonoNuevo} keyboardType="phone-pad" autoFocus />
+            <Campo compacto etiqueta="Teléfono del taller nuevo" value={telefonoNuevo} onChangeText={setTelefonoNuevo} keyboardType="phone-pad" autoFocus />
           ) : (
             <View style={[estilos.sugerencias, { borderColor: colores.separador }]}>
               {sugerencias.map((t) => (
@@ -426,49 +463,64 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
 
       {/* ---------- Coche ---------- */}
       <View style={estilos.dosColumnas}>
-        <Campo etiqueta="Modelo" value={modelo} onChangeText={setModelo} autoCapitalize="characters" autoFocus={!!taller && !id} />
-        <Campo
-          etiqueta="Matrícula"
-          value={matricula}
-          onChangeText={setMatricula}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          ayuda={
-            repetido
-              ? `Ojo: ya está apuntada en ${tallerRepetido?.nombre ?? 'otro taller'} (${repetido.modelo}).`
-              : cerradoRepetido
-                ? `Esta matrícula está en Cerrados${cerradoRepetido.fechaCierre ? ` (cerrado el ${cerradoRepetido.fechaCierre.split('-').reverse().join('-')})` : ''}.`
-                : undefined
-          }
-          colorAyuda={colores.aviso}
-        />
-      </View>
-      <View style={estilos.bloque}>
-        <Campo etiqueta="Fecha de entrada" value={fecha} onChangeText={setFecha} placeholder="dd-mm" ayuda={ayudaFecha} colorAyuda={fechaLeida === null ? colores.grave : undefined} />
-        <View style={estilos.chips}>
-          <Chip texto="Hoy" activo={fecha === diaRelativo(0)} onPress={() => setFecha(diaRelativo(0))} />
-          <Chip texto="Ayer" activo={fecha === diaRelativo(1)} onPress={() => setFecha(diaRelativo(1))} />
-          <Chip texto="Sin fecha" activo={fecha.trim() === ''} onPress={() => setFecha('')} />
+        <View style={estilos.columna}>
+          <Campo compacto etiqueta="Modelo" value={modelo} onChangeText={setModelo} autoCapitalize="characters" autoFocus={!!taller && !id} />
+        </View>
+        <View style={estilos.columna}>
+          <Campo
+            compacto
+            etiqueta="Matrícula"
+            value={matricula}
+            onChangeText={setMatricula}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            ayuda={
+              repetido
+                ? `Ojo: ya está apuntada en ${tallerRepetido?.nombre ?? 'otro taller'} (${repetido.modelo}).`
+                : cerradoRepetido
+                  ? `Esta matrícula está en Cerrados${cerradoRepetido.fechaCierre ? ` (cerrado el ${cerradoRepetido.fechaCierre.split('-').reverse().join('-')})` : ''}.`
+                  : undefined
+            }
+            colorAyuda={colores.aviso}
+          />
         </View>
       </View>
-      <View style={estilos.bloque}>
+      {/* ---------- Fechas, en la misma fila ---------- */}
+      <View style={estilos.dosColumnas}>
+        <View style={estilos.columna}>
+          <Campo compacto etiqueta="Fecha de entrada" value={fecha} onChangeText={setFecha} placeholder="dd-mm" ayuda={ayudaFecha} colorAyuda={fechaLeida === null ? colores.grave : undefined} />
+          <View style={estilos.chips}>
+            <Chip compacto texto="Hoy" activo={fecha === diaRelativo(0)} onPress={() => setFecha(diaRelativo(0))} />
+            <Chip compacto texto="Ayer" activo={fecha === diaRelativo(1)} onPress={() => setFecha(diaRelativo(1))} />
+            <Chip compacto texto="Sin fecha" activo={fecha.trim() === ''} onPress={() => setFecha('')} />
+          </View>
+        </View>
+        <View style={estilos.columna}>
+          <Campo compacto etiqueta="Fecha cita" value={cita} onChangeText={setCita} ayuda={ayudaCita} placeholder="LUNES 14-12, PEND. ACEPTAR…" autoCapitalize="characters" />
+        </View>
+      </View>
+      <View style={estilos.junto}>
         <Text style={[estilos.etiqueta, { color: colores.textoSecundario }]}>Taxi día libre</Text>
         <View style={estilos.chips}>
           {DIAS_SEMANA.map((dia) => (
-            <Chip key={dia} texto={dia.slice(0, 3)} activo={taxi === dia} onPress={() => setTaxi(taxi === dia ? '' : dia)} />
+            <Chip compacto key={dia} texto={dia.slice(0, 3)} activo={taxi === dia} onPress={() => setTaxi(taxi === dia ? '' : dia)} />
           ))}
         </View>
       </View>
-      <View style={estilos.dosColumnas}>
-        <Campo etiqueta="Fecha cita" value={cita} onChangeText={setCita} ayuda={ayudaCita} placeholder="LUNES 14-12, PEND. ACEPTAR FRANQUICIA…" autoCapitalize="characters" />
-        <Campo etiqueta="Estado tras semana" value={estado} onChangeText={setEstado} autoCapitalize="characters" />
-      </View>
-      {/* ---------- Franquicia (se rellena sola al importar o adjuntar la carátula) ---------- */}
-      <View style={estilos.bloque}>
-        <Campo etiqueta="Franquicia (€)" value={franquicia} onChangeText={setFranquicia} placeholder="300, sin…" />
+      {/* ---------- Estado y franquicia (la franquicia se rellena sola con la carátula) ---------- */}
+      <View style={estilos.junto}>
+        <View style={estilos.dosColumnas}>
+          <View style={estilos.columna}>
+            <Campo compacto etiqueta="Estado tras semana" value={estado} onChangeText={setEstado} autoCapitalize="characters" />
+          </View>
+          <View style={estilos.columna}>
+            <Campo compacto etiqueta="Franquicia (€)" value={franquicia} onChangeText={setFranquicia} placeholder="300, sin…" />
+          </View>
+        </View>
         <View style={estilos.chips}>
-          <Chip texto="Sin franquicia" activo={/^sin/i.test(franquicia.trim())} onPress={() => setFranquicia(/^sin/i.test(franquicia.trim()) ? '' : 'sin')} />
+          <Chip compacto texto="Sin franquicia" activo={/^sin/i.test(franquicia.trim())} onPress={() => setFranquicia(/^sin/i.test(franquicia.trim()) ? '' : 'sin')} />
           <Chip
+            compacto
             texto="Aceptada"
             activo={aceptada}
             onPress={() => {
@@ -477,11 +529,13 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
               setAceptada(!aceptada);
             }}
           />
-          <Chip texto="No se aplica" activo={noAplica} onPress={() => setNoAplica(!noAplica)} />
+          <Chip compacto texto="No se aplica" activo={noAplica} onPress={() => setNoAplica(!noAplica)} />
         </View>
         {aceptada && lunas ? <Text style={estilos.coberturaLunas}>✓ Franquicia aceptada por cobertura lunas</Text> : null}
       </View>
-      <Campo etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />
+      <Campo compacto etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />
+      {/* ---------- Peritaje (piezas dañadas) ---------- */}
+      <SeccionPeritaje filas={filas} onCambiar={setFilas} nueva={piezaNueva} onNueva={setPiezaNueva} abierto={verPeritaje} onAbrir={setVerPeritaje} />
       {/* ---------- Documentos (rehúse, peritación...). Solo en la web; en un coche nuevo, tras guardarlo. ---------- */}
       <SeccionDocumentos cocheId={id} />
       {error ? <Text style={{ color: colores.grave, fontSize: 14, fontWeight: '600' }}>{error}</Text> : null}
@@ -501,7 +555,10 @@ const estilos = StyleSheet.create({
   tallerElegido: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s, borderRadius: RADIO.s, padding: ESPACIO.s, paddingLeft: ESPACIO.m },
   sugerencias: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIO.s, overflow: 'hidden' },
   sugerencia: { minHeight: 40, justifyContent: 'center', paddingHorizontal: ESPACIO.m, borderTopWidth: StyleSheet.hairlineWidth, marginTop: -StyleSheet.hairlineWidth },
+  // Dos campos en la misma fila; si no caben (pantalla estrecha), uno debajo del otro.
   dosColumnas: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.m },
+  columna: { flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: ESPACIO.xs },
+  junto: { gap: ESPACIO.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.xs },
   // Etiqueta verde (texto blanco: se lee en claro y en oscuro).
   coberturaLunas: { alignSelf: 'flex-start', backgroundColor: VERDE_FQ, color: '#FFFFFF', fontSize: 13, fontWeight: '700', borderRadius: RADIO.s, overflow: 'hidden', paddingHorizontal: ESPACIO.s, paddingVertical: ESPACIO.xs },

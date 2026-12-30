@@ -72,6 +72,13 @@ describe('rellenarDesdeCaratula', () => {
     const r = rellenarDesdeCaratula({ matricula: '1234 abc', modelo: 'IBIZA', siniestros: '5', fecha: '03-12', tallerId: 'x', buscaTaller: '' }, leido, talleres, '01-12');
     expect(r.cambios).toEqual({});
   });
+  it('pone las piezas en el peritaje solo si está vacío', () => {
+    const conDanos = interpretarCaratulas(['EXPEDIENTE: 111', 'Vehículo a Peritar: 1234-ABC', 'Daños declarados: CAPO (Delantera)', 'Vehículo: SEAT LEON 1.6'], new Date(2026, 11, 9));
+    const r = rellenarDesdeCaratula(vacios, conDanos, talleres, '01-12');
+    expect(r.cambios.peritaje?.map((p) => p.pieza)).toEqual(['CAPO']);
+    expect(r.texto).toContain(' y 1 pieza al peritaje');
+    expect(rellenarDesdeCaratula({ ...vacios, peritaje: [{ id: 'p', pieza: 'FARO' }] }, conDanos, talleres, '01-12').cambios.peritaje).toBeUndefined();
+  });
   it('con otra matrícula no rellena nada', () => {
     expect(rellenarDesdeCaratula({ ...vacios, matricula: '9999ZZZ' }, leido, talleres, '01-12').cambios).toEqual({});
   });

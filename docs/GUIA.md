@@ -6,7 +6,7 @@ Mapa de **cómo está hecha la app**, para no tener que revisarla entera antes d
 >
 > Aquí no va **ningún dato real** (coches, matrículas, talleres, teléfonos, siniestros): el repositorio es público.
 
-**Al día con:** versión 2.10.0 · almacén v7 · novedades 2.10.0.
+**Al día con:** versión 2.11.0 · almacén v7 · novedades 2.11.0.
 
 ---
 
@@ -45,12 +45,14 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `almacen.ts`: estado (zustand + AsyncStorage/localStorage), migraciones, todas las acciones, importar y emparejar.
 - `calculos.ts`: fechas, días, avisos, búsqueda, orden, totales, `emparejarTaller`. Los totales siempre se calculan aquí.
 - `franquicia.ts`: lectura de franquicia de una carátula y cómo se aplica al coche (§6).
+- `peritaje.ts`: piezas dañadas: leerlas de la carátula («Daños declarados»), añadirlas sin repetir, validarlas, horas y resumen.
 - `copia.ts`: copia de seguridad JSON y CSV. `recuperar.ts`: meter en Cerrados coches de una copia u hoja antigua.
 - `documentos.ts`: archivos adjuntos en IndexedDB.
 
 **Pantallas parciales** (`src/features/`)
 - `lista/`: `Vistas.tsx` (tabla Coches ordenable y Por taller), `VistaAvisos.tsx`, `VistaCerrados.tsx`, `FilaCoche.tsx` (fila, columnas, pastilla de aviso, botones de la fila: debajo del siniestro, «Carátula» (abre la más reciente sin entrar en el coche) y el clip de documentos (`BotonesExpediente`, también en Cerrados); a la derecha, en línea, «FQ» y, el último, «Conf. cierre»), `notaEnEdicion.ts` (nota rápida de observaciones; evita que un clic abra la ficha mientras se edita).
-- `coches/FormularioCoche.tsx`: alta/edición; botones Cerrar coche, Devolver, Visita infructuosa.
+- `coches/FormularioCoche.tsx`: alta/edición, compacta (campos cortos de dos en dos; las fechas de entrada y cita en la misma fila; `Campo compacto`); botones Cerrar coche, Devolver, Visita infructuosa.
+- `coches/SeccionPeritaje.tsx`: apartado plegable «Peritaje» (piezas con zona, horas y pintura L/M/F); se guarda con el botón Guardar.
 - `talleres/FormularioTaller.tsx`: alta/edición/borrado de taller (con excedencia).
 - `copia/VentanaDatos.tsx`: ventana Datos con pestañas Talleres, Coches, Copia, Internet. `archivos.ts` / `archivos.web.ts`: elegir y descargar archivos.
 - `importar/`: `VentanaImportar.tsx` y los lectores (§5).
@@ -64,7 +66,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 
 - **Datos**: `talleres`, `coches` (abiertos) y `cerrados?`. Los cerrados son `Coche` en otra lista, no otro tipo.
 - **Taller**: `id`, `nombre` (mayúsculas), `telefono` (varios separados por « / »), `excedencia?` (sus coches no cuentan días ni avisos).
-- **Coche**: `id`, `tallerId`, `siniestros[]`, `modelo`, `matricula` (sin espacios ni guiones), `taxiDiaLibre`, `fechaEntrada` (AAAA-MM-DD), `fechaCita` (texto libre), `estado`, `observaciones`, `creado`, y opcionales: `documentos`, `fechaCierre`, `motivoCierre` (`'devuelto' | 'infructuosa'`), `nombreTaller` (cerrados cuyo taller ya no existe), `franquicia` (€ o `'sin'`), `franquiciaAceptada`, `franquiciaNoAplica`, `franquiciaCoberturaLunas`, `pendienteTaller` («Conf. cierre», fila amarilla).
+- **Coche**: `id`, `tallerId`, `siniestros[]`, `modelo`, `matricula` (sin espacios ni guiones), `taxiDiaLibre`, `fechaEntrada` (AAAA-MM-DD), `fechaCita` (texto libre), `estado`, `observaciones`, `creado`, y opcionales: `documentos`, `fechaCierre`, `motivoCierre` (`'devuelto' | 'infructuosa'`), `nombreTaller` (cerrados cuyo taller ya no existe), `franquicia` (€ o `'sin'`), `franquiciaAceptada`, `franquiciaNoAplica`, `franquiciaCoberturaLunas`, `peritaje` (piezas: `{ id, pieza, zona?, horas?, pintura?: 'leve'|'media'|'fuerte' }`; ausente = ninguna; no va al CSV; sin precios), `pendienteTaller` («Conf. cierre», fila amarilla).
 - **Documento**: `id` (clave en IndexedDB), `tipo` (`caratula | rehuse | peritacion | otro`; en la lista, marcas C/R/P), `nombre`, `mime`, `tamano`, `fecha`, `siniestro?`.
 
 **Versiones del almacén** (`migrarAlmacen` en `almacen.ts`; actual **v7**): v2 `siniestros` · v3 `pendienteTaller` · v4 `documentos` · v5 `excedencia` · v6 lista `cerrados` · v7 `fechaCierre` en todos los cerrados. Los campos opcionales nuevos (franquicia, motivo…) no necesitaron migración porque «ausente» ya significa «no».
@@ -76,12 +78,13 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 - `leerArchivo.ts` detecta el tipo **por los bytes**, no por la extensión: PDF, `.xls` (BIFF8, `leerXls.ts` sin librerías), ZIP (`.xlsx`/`.ods` vía `xml.ts`) o texto (CSV, UTF-8 o Windows-1252). PDF solo en la web (pdf.js en `leerPdf.web.ts`).
 - `leerTabla.ts`: busca la cabecera (fila con MATRICULA u OBJETO en las 30 primeras), reconoce columnas por nombre (el orden de comprobación importa), hoja plana (columna TALLER) o agrupada por bandas de taller; si no hay coches, lista de talleres (con columna EXCEDENCIA). Listado de encargos de la aseguradora: agrupa por taller + matrícula y omite los cerrados.
 - `interpretarPdf.ts`: reconstruye tablas por posición. Orden: carátula → listado → tabla.
-- `interpretarCaratula.ts`: carátulas (EXPEDIENTE + «Vehículo a Peritar»/«Peritación»): un coche por matrícula con siniestro, fecha, taller y teléfono, modelo y taxi. **Nunca** guarda personas, póliza, direcciones ni daños.
-- `franquiciaPdf.ts`: en un PDF con varias carátulas, toma solo las de ese coche.
-- `caratulasDocumento.ts` (2.8.0): carátula en el expediente. Al importar un PDF de carátulas, `leerFichas` recuerda las páginas de cada ficha (`paginasCaratula` en el resultado) y `importar` del almacén devuelve `idsPorMatricula`; cada coche creado o actualizado recibe un documento `caratula` «Carátula <siniestro>.pdf» con solo sus páginas, que sustituye a la carátula del mismo siniestro. «Subir carátula» en Nuevo coche (`FormularioCoche.tsx`) usa `rellenarDesdeCaratula`: solo rellena campos vacíos y, si el taller no existe, lo deja como taller nuevo.
+- `interpretarCaratula.ts`: carátulas (EXPEDIENTE + «Vehículo a Peritar»/«Peritación»): un coche por matrícula con siniestro, fecha, taller y teléfono, modelo, taxi y piezas dañadas (solo pieza y zona). **Nunca** guarda personas, póliza ni direcciones.
+- `franquiciaPdf.ts`: en un PDF con varias carátulas, toma solo las de ese coche (franquicia y piezas).
+- **Piezas del peritaje** (2.11.0): la carátula solo las añade a un coche **sin** peritaje (al importar, al subirla en Nuevo coche y al adjuntarla en la ficha, `anadirPiezasPeritaje`); nunca borra ni cambia las puestas.
+- `caratulasDocumento.ts` (2.8.0): carátula en el expediente. Al importar un PDF de carátulas, `leerFichas` recuerda las páginas de cada ficha (`paginasCaratula` en el resultado) y `importar` del almacén devuelve `idsPorMatricula`; cada coche creado o actualizado recibe un documento `caratula` «Carátula <siniestro>.pdf» con solo sus páginas, que sustituye a la carátula del mismo siniestro. «Subir carátula» en Nuevo coche (`FormularioCoche.tsx`) usa `rellenarDesdeCaratula`: solo rellena campos vacíos (también el peritaje) y, si el taller no existe, lo deja como taller nuevo.
 - `recortarPdf.web.ts` / `recortarPdf.ts`: recorta páginas con pdf-lib, importado desde `pdf-lib/dist/pdf-lib.esm.min.js` (la versión por módulos falla en Metro por `tslib`). Si no se puede recortar, se guarda el PDF entero. En nativo lanza error.
 - **Emparejar talleres** (`emparejarTaller`): mismo nombre normalizado o exactamente las mismas palabras significativas; si no, **taller nuevo** (2.5.1). Añade teléfonos que falten; la excedencia se activa pero nunca se quita.
-- **Emparejar coches**: por matrícula contra los **abiertos** (no contra Cerrados). Si existe, rellena vacíos, une siniestros y aplica franquicia. Modo «sustituir» reemplaza talleres y coches.
+- **Emparejar coches**: por matrícula contra los **abiertos** (no contra Cerrados). Si existe, rellena vacíos, une siniestros, aplica franquicia y, sin peritaje, pone las piezas. Modo «sustituir» reemplaza talleres y coches.
 
 ## 6. Franquicia (`src/datos/franquicia.ts`)
 
@@ -134,7 +137,7 @@ Romperlas hace que los datos guardados dejen de abrirse o que el `.exe` pierda l
 
 ## 12. Pruebas
 
-Jest (`jest-expo`, alias `@/` → `src/`). Hay pruebas junto a cada módulo de lógica: `almacen`, `calculos`, `copia`, `excedencia`, `franquicia`, `recuperar`, `mezcla`, `motor`, lectores de importación, `notaEnEdicion` y `aviso`. Al cambiar lógica, añade o ajusta la prueba del mismo archivo.
+Jest (`jest-expo`, alias `@/` → `src/`). Hay pruebas junto a cada módulo de lógica: `almacen`, `calculos`, `copia`, `excedencia`, `franquicia`, `recuperar`, `mezcla`, `motor`, lectores de importación, `peritaje`, `notaEnEdicion` y `aviso`. Al cambiar lógica, añade o ajusta la prueba del mismo archivo.
 
 ## 13. Detalles a tener en cuenta
 

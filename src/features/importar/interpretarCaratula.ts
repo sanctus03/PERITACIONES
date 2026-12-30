@@ -15,7 +15,8 @@
 //   - «Uso:» de la Póliza → taxi (TAXI, AUTOTAXI, SERVICIO PÚBLICO): el modelo lleva «TAXI »
 //     delante. El día libre NO se calcula: se pone a mano.
 //   - Franquicia: «Cobertura:», «Franquicias:» y las observaciones (ver datos/franquicia.ts).
-// Nunca se guardan nombres de personas, datos de la póliza, direcciones ni daños, ni
+//   - «Daños declarados:» → piezas del peritaje (solo pieza y zona; ver datos/peritaje.ts).
+// Nunca se guardan nombres de personas, datos de la póliza ni direcciones, ni
 // nada de la sección «Vehículo Contrario» (el coche de la otra parte).
 // Todo son funciones puras (sin pdf.js): se prueban con texto inventado.
 // =============================================================================
@@ -25,6 +26,8 @@ import { crearId, leerFechaEscrita, limpiarMatricula, normalizar, unirSiniestros
 import type { Coche, Taller } from '@/datos/tipos';
 // Franquicia (cobertura y aceptación).
 import { aplicarLectura, juntarLecturas, leerFranquicia, type LecturaFranquicia } from '@/datos/franquicia';
+// Piezas dañadas para el peritaje.
+import { anadirPiezas, piezasDeCaratula } from '@/datos/peritaje';
 // Tipos de página y resultado.
 import type { PaginaPdf } from './interpretarPdf';
 import { quitarFormaLegal, type ResultadoImportar } from './leerTabla';
@@ -247,6 +250,12 @@ function modeloDe(f: Ficha): string {
   return f.taxi && f.modelo && !/^TAXI\b/.test(f.modelo) ? `TAXI ${f.modelo}` : f.modelo;
 }
 
+// Suma al peritaje del coche las piezas de una de sus carátulas.
+function sumarPiezas(coche: Coche, lineas: string[]): void {
+  const peritaje = anadirPiezas(coche.peritaje ?? [], piezasDeCaratula(lineas));
+  if (peritaje.length) coche.peritaje = peritaje;
+}
+
 // Interpreta las líneas de texto de un PDF de carátulas y crea talleres y coches.
 // Un mismo coche en varias carátulas es un solo coche con todos sus siniestros y la fecha más antigua.
 // «paginaDeLinea» (opcional, ver lineasConPagina): con ella se devuelve además qué páginas son de cada carátula.
@@ -285,6 +294,7 @@ export function interpretarCaratulas(lineas: string[], referencia: Date, paginaD
       if (!previo.modelo) previo.modelo = modeloDe(f);
       // Varios siniestros: ver juntarLecturas (datos/franquicia.ts).
       lecturas.set(previo, juntarLecturas(lecturas.get(previo)!, franquicia));
+      sumarPiezas(previo, f.lineas);
       continue;
     }
     // Taller (o «SIN TALLER»), con su teléfono si lo trae.
@@ -309,6 +319,7 @@ export function interpretarCaratulas(lineas: string[], referencia: Date, paginaD
       creado: ahora,
     };
     lecturas.set(coche, franquicia);
+    sumarPiezas(coche, f.lineas);
     coches.push(coche);
     porMatricula.set(matricula, coche);
   }
