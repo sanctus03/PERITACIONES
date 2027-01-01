@@ -38,11 +38,11 @@ jobs:
       contents: write # Crear etiquetas y Releases (solo este trabajo, y nunca en propuestas de cambio).
     steps:
       # Descarga el código de main (sin guardar la credencial de GitHub en el disco).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # Node.js para ejecutar el script.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # Crea lo que falte (la herramienta "gh" ya viene instalada en el ordenador de GitHub).

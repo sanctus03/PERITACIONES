@@ -40,7 +40,7 @@ jobs:
       construir: ${{ steps.mirar.outputs.construir }} # "si" o "no".
       etiqueta: ${{ steps.mirar.outputs.etiqueta }} # Release destino (vacía = solo artefacto).
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
@@ -77,11 +77,11 @@ jobs:
       # Windows cambia los saltos de línea al descargar el código; así los archivos quedan
       # idénticos a los de la web publicada (misma huella) y el programa no pide actualizar sin motivo.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -92,7 +92,7 @@ jobs:
       - run: npm ci --ignore-scripts
       # Exporta la web, la copia a escritorio/web y construye instalador y portable.
       - run: npm run escritorio:exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PERITAR-windows
           path: escritorio/dist/*.exe
@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: write # Subir archivos a la Release (solo este trabajo).
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: PERITAR-windows
           path: exe
